@@ -478,15 +478,22 @@ object MasterAudioPipeline {
         chunkText: String,
         resolvedLang: String
     ) {
-        // 1. A voice picked by the user for this language wins (male or female).
+        // The app uses ONLY the phone's own TTS voice. We never pick an
+        // in-app voice and never switch to a different voice unless the
+        // current one cannot speak the target language at all.
         val picked = TtsLanguageRouter.pickSelectedVoice(tts, prefs, resolvedLang)
         if (picked != null) {
             val currentName = runCatching { tts.voice?.name }.getOrNull()
             if (currentName != picked.name) runCatching { tts.voice = picked }
             return
         }
-        // 2. Otherwise the phone's own default voice for that language.
+        // Keep the user's chosen voice when it already speaks this language.
         val desired = TtsLanguageRouter.localeFor(resolvedLang)
+        val currentVoiceLang = runCatching { tts.voice?.locale?.language }.getOrNull()
+        if (currentVoiceLang != null && currentVoiceLang.equals(desired.language, ignoreCase = true)) {
+            return
+        }
+        // Otherwise fall back to the phone's default voice for that language.
         val currentLang = runCatching { tts.voice?.locale?.language }.getOrNull()
             ?: runCatching { Locale.getDefault().language }.getOrNull()
         if (currentLang.equals(desired.language, ignoreCase = true)) return

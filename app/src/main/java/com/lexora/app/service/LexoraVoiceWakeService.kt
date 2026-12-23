@@ -832,7 +832,15 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
             if (engine != null && ttsReady) {
                 val picked = TtsLanguageRouter.pickSelectedVoice(engine, prefs, resolvedLang)
                 runCatching {
-                    if (picked != null) engine.voice = picked else engine.language = locale
+                    if (picked != null) {
+                        engine.voice = picked
+                    } else {
+                        // Keep the user's chosen voice if it already speaks this language.
+                        val currentVoiceLang = engine.voice?.locale?.language
+                        if (currentVoiceLang == null || !currentVoiceLang.equals(locale.language, ignoreCase = true)) {
+                            engine.language = locale
+                        }
+                    }
                     engine.setSpeechRate(prefs.speechRate)
                     engine.setPitch(prefs.speechPitch)
                 }

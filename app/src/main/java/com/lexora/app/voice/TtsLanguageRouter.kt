@@ -39,11 +39,12 @@ object TtsLanguageRouter {
      * Bangla and Arabic (the scripts the phone's own voice often lacks) use it
      * when the user turns it on; English keeps the phone voice.
      */
-    fun useInternalVoice(prefs: LexoraPrefs, lang: String): Boolean {
-        if (!prefs.useInternalNeuralVoice) return false
-        val internal = lang.equals(BN, ignoreCase = true) || lang.equals(AR, ignoreCase = true)
-        return internal && NeuralTtsEngine.isAvailable(lang)
-    }
+    /**
+     * FORCED OFF: the app never uses its own neural voice. Only the phone's
+     * system TTS voice is used, for every language. This guarantees the voice
+     * the user picked in Android settings is the one that speaks.
+     */
+    fun useInternalVoice(prefs: LexoraPrefs, lang: String): Boolean = false
 
     /**
      * Always null: no in-app voice picking any more. Every caller then uses the

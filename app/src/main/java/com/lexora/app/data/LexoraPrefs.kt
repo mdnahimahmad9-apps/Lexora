@@ -965,8 +965,8 @@ class LexoraPrefs(context: Context) {
 
     /** App-internal offline neural voice (Bangla only). OFF by default: phone TTS is used everywhere. */
     var useInternalNeuralVoice: Boolean
-        get() = sp.getBoolean("use_internal_neural_voice", false)
-        set(v) = sp.edit().putBoolean("use_internal_neural_voice", v).apply()
+        get() = false
+        set(v) = Unit
 
     var speechRate: Float
         get() = sp.getFloat("speech_rate", 1.0f)

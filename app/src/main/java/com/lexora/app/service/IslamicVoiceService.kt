@@ -253,7 +253,12 @@ class IslamicVoiceService : Service(), TextToSpeech.OnInitListener {
         if (picked != null) {
             runCatching { engine.voice = picked }
         } else {
-            // 2. Otherwise the phone's own default TTS voice for that language.
+            // Keep the user's chosen voice if it already speaks this language.
+            val currentVoiceLang = runCatching { engine.voice?.locale?.language }.getOrNull()
+            if (currentVoiceLang != null && currentVoiceLang.equals(desired.language, ignoreCase = true)) {
+                return
+            }
+            // Otherwise fall back to the phone's default voice for that language.
             runCatching {
                 val avail = engine.isLanguageAvailable(desired)
                 if (avail >= TextToSpeech.LANG_AVAILABLE) {
