@@ -72,6 +72,7 @@ import com.lexora.app.engine.MasterAudioPipeline
 import com.lexora.app.engine.StudioChimeEngine
 import com.lexora.app.service.LexoraVoiceWakeService
 import com.lexora.app.voice.OwnerVoiceBiometricEngine
+import com.lexora.app.voice.zonos.ZonosModelDownloaderCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -288,6 +289,11 @@ fun VoiceSystemTabScreen(
                 OsToggleRow(tr(isBn, "অটো বাংলা/ইংলিশ ভয়েস সুইচ", "Auto Bangla/English Switch"), tr(isBn, "মিশ্র বাংলা-ইংরেজি লেখায় অটো ভাষা বদলাবে", "Splits & switches locale per script"), autoBilingual, palette) { autoBilingual = it; prefs.autoBilingualVoice = it }
                 OsToggleRow(tr(isBn, "স্বাভাবিক বিরতি ও কণ্ঠস্বর", "Natural Breath Pauses"), tr(isBn, "দাঁড়ি/কমার পর স্পষ্ট বিরতি", "Clean sentence pauses"), natPauses, palette) { natPauses = it; prefs.naturalPunctuationPauses = it }
             }
+        }
+
+        // 2b. ZONOS3-Mini Offline GGUF Model Downloader (Phase 1)
+        item {
+            ZonosModelDownloaderCard(palette = palette, isBn = isBn)
         }
 
         // 3. 10-Chime Acoustic Deck & Focus Routing
