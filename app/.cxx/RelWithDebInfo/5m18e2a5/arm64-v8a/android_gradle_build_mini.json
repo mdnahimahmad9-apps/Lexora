@@ -1,0 +1,33 @@
+{
+  "buildFiles": [
+    "/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/src/main/cpp/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/workspace/homes/04bb6eb3932204269c7cec0a/tools/sdk/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/.cxx/RelWithDebInfo/5m18e2a5/arm64-v8a",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/workspace/homes/04bb6eb3932204269c7cec0a/tools/sdk/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/.cxx/RelWithDebInfo/5m18e2a5/arm64-v8a",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "zstd::@6890427a1f51a3e7e1df": {
+      "artifactName": "zstd",
+      "abi": "arm64-v8a",
+      "output": "/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/.cxx/RelWithDebInfo/5m18e2a5/arm64-v8a/libzstd.a",
+      "runtimeFiles": []
+    },
+    "lexora_core::@6890427a1f51a3e7e1df": {
+      "artifactName": "lexora_core",
+      "abi": "arm64-v8a",
+      "output": "/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/build/intermediates/cxx/RelWithDebInfo/5m18e2a5/obj/arm64-v8a/liblexora_core.so",
+      "runtimeFiles": []
+    }
+  }
+}

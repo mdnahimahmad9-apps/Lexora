@@ -1,0 +1,52 @@
+{
+  "buildFiles": [
+    "/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/src/main/cpp/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/workspace/homes/04bb6eb3932204269c7cec0a/tools/sdk/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/.cxx/Debug/3q6npt4e/arm64-v8a",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/workspace/homes/04bb6eb3932204269c7cec0a/tools/sdk/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/.cxx/Debug/3q6npt4e/arm64-v8a",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "lexora_core::@6890427a1f51a3e7e1df": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "lexora_core",
+      "output": "/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/build/intermediates/cxx/Debug/3q6npt4e/obj/arm64-v8a/liblexora_core.so",
+      "runtimeFiles": []
+    },
+    "sqlite3::@6890427a1f51a3e7e1df": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "sqlite3",
+      "output": "/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/.cxx/Debug/3q6npt4e/arm64-v8a/libsqlite3.a"
+    },
+    "zstd::@6890427a1f51a3e7e1df": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "zstd",
+      "output": "/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/.cxx/Debug/3q6npt4e/arm64-v8a/libzstd.a"
+    }
+  },
+  "toolchains": {
+    "toolchain": {
+      "cCompilerExecutable": "/workspace/homes/04bb6eb3932204269c7cec0a/tools/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.lld",
+      "cppCompilerExecutable": "/workspace/homes/04bb6eb3932204269c7cec0a/tools/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.lld"
+    }
+  },
+  "cFileExtensions": [
+    "c"
+  ],
+  "cppFileExtensions": [
+    "cpp"
+  ]
+}

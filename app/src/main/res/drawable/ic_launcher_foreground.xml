@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Glowing orb badge -->
+    <path
+        android:pathData="M54,54 m-31,0 a31,31 0 1,1 62,0 a31,31 0 1,1 -62,0"
+        android:fillColor="#00000000"
+        android:strokeWidth="2.4">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="24" android:startY="24"
+                android:endX="84" android:endY="84">
+                <item android:color="#FF6C5CE7" android:offset="0" />
+                <item android:color="#FF22D3EE" android:offset="0.55" />
+                <item android:color="#FF34D399" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner disc -->
+    <path android:pathData="M54,54 m-27,0 a27,27 0 1,1 54,0 a27,27 0 1,1 -54,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="44"
+                android:centerY="40"
+                android:gradientRadius="50"
+                android:startColor="#FF1E2452"
+                android:centerColor="#FF10142E"
+                android:endColor="#FF080B18" />
+        </aapt:attr>
+    </path>
+
+    <!-- Left page of the open book (forms the stem of the L) -->
+    <path android:pathData="M42,40 Q50,36.5 54,42.5 L54,68 Q50,62.5 42,65 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="42" android:startY="38"
+                android:endX="54" android:endY="68">
+                <item android:color="#FF22D3EE" android:offset="0" />
+                <item android:color="#FF6C5CE7" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Right page -->
+    <path android:pathData="M66,40 Q58,36.5 54,42.5 L54,68 Q58,62.5 66,65 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="66" android:startY="38"
+                android:endX="54" android:endY="68">
+                <item android:color="#FFC4B5FD" android:offset="0" />
+                <item android:color="#FF8B5CF6" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Spine light -->
+    <path
+        android:pathData="M54,42.5 L54,68"
+        android:strokeWidth="1.2"
+        android:strokeLineCap="round"
+        android:strokeColor="#CCFFFFFF" />
+
+    <!-- Voice spark above the book -->
+    <path
+        android:pathData="M54,27.5 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0"
+        android:fillColor="#FFE0FBFF" />
+    <path
+        android:pathData="M47.5,29.5 Q44,31 47.5,32.5"
+        android:fillColor="#00000000"
+        android:strokeWidth="1.3"
+        android:strokeLineCap="round"
+        android:strokeColor="#CC22D3EE" />
+    <path
+        android:pathData="M60.5,29.5 Q64,31 60.5,32.5"
+        android:fillColor="#00000000"
+        android:strokeWidth="1.3"
+        android:strokeLineCap="round"
+        android:strokeColor="#CC22D3EE" />
+</vector>

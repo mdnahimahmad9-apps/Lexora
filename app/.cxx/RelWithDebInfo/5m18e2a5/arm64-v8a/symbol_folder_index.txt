@@ -1,0 +1,1 @@
+/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/build/intermediates/cxx/RelWithDebInfo/5m18e2a5/obj/arm64-v8a

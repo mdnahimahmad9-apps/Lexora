@@ -1,0 +1,5 @@
+/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/.cxx/Debug/3q6npt4e/arm64-v8a/CMakeFiles/zstd.dir
+/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/.cxx/Debug/3q6npt4e/arm64-v8a/CMakeFiles/sqlite3.dir
+/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/.cxx/Debug/3q6npt4e/arm64-v8a/CMakeFiles/lexora_core.dir
+/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/.cxx/Debug/3q6npt4e/arm64-v8a/CMakeFiles/edit_cache.dir
+/workspace/chats/04bb6eb3932204269c7cec0a/lexora/app/.cxx/Debug/3q6npt4e/arm64-v8a/CMakeFiles/rebuild_cache.dir

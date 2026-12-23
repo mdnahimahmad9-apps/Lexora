@@ -1,0 +1,10 @@
+# Build outputs
+build/
+.gradle/
+.kotlin/
+local.properties
+
+# Large model binaries (exceed GitHub 100MB limit; download separately)
+*.onnx
+app/src/main/assets/sherpa/
+app/src/main/assets/embed/model_quantized.onnx
