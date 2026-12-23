@@ -27,3 +27,6 @@ app/src/main/assets/speaker/
 app/src/main/assets/sherpa/
 app/src/main/assets/embed/model_quantized.onnx
 app/src/main/assets/.lexora_models_v*.marker
+
+!releases/
+!releases/*.apk

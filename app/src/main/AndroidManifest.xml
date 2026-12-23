@@ -84,7 +84,6 @@
     </queries>
 
     <application
-        android:name="com.lexora.knowledge.LexoraApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
@@ -104,43 +103,6 @@
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Lexora.ApexSplash" />
-
-        <!-- Lexora (offline knowledge) entry + services -->
-        <activity
-            android:name="com.lexora.knowledge.MainActivity"
-            android:exported="true"
-            android:launchMode="singleTop"
-            android:windowSoftInputMode="adjustResize" />
-
-        <!-- Lexora (offline knowledge) launcher entry -->
-        <activity-alias
-            android:name="com.lexora.knowledge.LexoraLauncherAlias"
-            android:enabled="true"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher"
-            android:label="Lexora"
-            android:roundIcon="@mipmap/ic_launcher_round"
-            android:targetActivity="com.lexora.knowledge.MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <service
-            android:name="com.lexora.knowledge.service.LexoraNotificationService"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-
-        <service
-            android:name="com.lexora.knowledge.service.LexoraAssistantService"
-            android:exported="false"
-            android:foregroundServiceType="microphone" />
 
         <!-- Primary Lexora Core Launcher Entrypoint -->
         <activity-alias
