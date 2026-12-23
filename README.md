@@ -35,8 +35,8 @@ Lexora is built as a product, not a demo: fast, modern, smooth, privacy-first, a
 | **Voice** | 24/7 voice wake, Bangla / Arabic / English speech, caller name, quick reply, owner voice lock and TTS voice browser. |
 | **Studio** | Independent app-only volume, floating volume logo, parametric EQ, pre-amp boost, spatial stereo, night whisper mode. |
 | **Mind** | On-device cognitive engine, message understanding, smart summaries and hands-free replies. |
-| **Plan** | Triple calendar (English, Bangla, Hijri), optional Offline / Online / Auto date source, calendar photo/PDF import with position-aware OCR, encrypted calendar vault, 24/7 voice answers. |
-| **Ramadan** | Automatic Sehri & Iftar voice reminders, authentic Arabic duas, per-feature switches, and five daily prayer reminders. |
+| **Apex Calendar** | Deterministic Gregorian + Bangla + Hijri dates computed on device in SQLite, photo scan with a mandatory Verify & Edit Grid, red holiday flags, voice date answers. |
+| **Knowledge** | Offline book library (PDF, EPUB, TXT, JSON), tri-hybrid FTS5 + sqlite-vec + rank-fusion search, verbatim answers with book, chapter and page. |
 | **Ledger** | Finance, OTP and sensitive-message protection with encrypted storage. |
 | **Flow** | Pomodoro focus sessions and daily routine automation. |
 | **Guard** | Anti-theft, intruder camera, SIM-swap guard, device admin lock and Titanium Vault. |

@@ -89,7 +89,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.lexora.app.data.LexoraPrefs
-import com.lexora.app.calendar.IslamicReminderScheduler
 import com.lexora.app.engine.LexoraStateHub
 import com.lexora.app.engine.AutomationEngine
 import com.lexora.app.engine.NanoCognitiveEngine
@@ -107,8 +106,8 @@ import com.lexora.app.ui.LexoraAppViewModel
 import com.lexora.app.ui.LexoraPalette
 import com.lexora.app.ui.LexoraSystemTab
 import com.lexora.app.ui.AuroraMeshBackground
-import com.lexora.app.ui.CalendarVoiceHubScreen
-import com.lexora.app.ui.RamadanCalendarScreen
+import com.lexora.app.ui.ApexCalendarScreen
+import com.lexora.app.ui.KnowledgeScreen
 import com.lexora.app.ui.CognitiveBrainScreen
 import com.lexora.app.ui.CoreSystemTabScreen
 import com.lexora.app.ui.FinanceAndOtpSubScreen
@@ -366,7 +365,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                             SubPage.HARDWARE_SENSOR_LAB -> HardwareSensorLabSubScreen(prefs, palette, isBn, popSubPage)
                                             SubPage.TTS_VOICES_BROWSER -> TtsVoicesBrowserSubScreen(prefs, palette, isBn, previewTts, popSubPage)
                                             SubPage.ANALYTICS_HISTORY -> AnalyticsHistorySubScreen(prefs, palette, isBn, popSubPage)
-                                            SubPage.CALENDAR_VOICE -> CalendarVoiceHubScreen(prefs, palette, isBn, previewTts, popSubPage)
+                                            SubPage.CALENDAR_VOICE -> currentTab = LexoraSystemTab.CALENDAR
                                             SubPage.SMART_DEVICE_CENTER -> SmartDeviceCenterSubScreen(palette, isBn, popSubPage)
                                             SubPage.THEME_BIOMETRIC -> ThemeAndBiometricSubScreen(
                                                 prefs = prefs,
@@ -502,7 +501,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (LexoraVoiceWakeService.isWakeEnabled(applicationContext)) {
             LexoraVoiceWakeService.start(applicationContext)
         }
-        runCatching { IslamicReminderScheduler.scheduleNext(applicationContext) }
     }
 
     override fun onInit(status: Int) {
@@ -568,8 +566,8 @@ private fun TenSystemTabHost(
                     tts = previewTts
                 )
                 LexoraSystemTab.BRAIN -> CognitiveBrainScreen(prefs, palette, isBn, previewTts)
-                LexoraSystemTab.CALENDAR -> CalendarVoiceHubScreen(prefs, palette, isBn, previewTts, onReturnCore)
-                LexoraSystemTab.RAMADAN -> RamadanCalendarScreen(prefs, palette, isBn, previewTts, onReturnCore)
+                LexoraSystemTab.CALENDAR -> ApexCalendarScreen(prefs, palette, isBn, previewTts, onReturnCore)
+                LexoraSystemTab.KNOWLEDGE -> KnowledgeScreen(prefs, palette, isBn, previewTts, onReturnCore)
                 LexoraSystemTab.FINANCE -> FinanceAndOtpSubScreen(prefs, palette, isBn, onReturnCore)
                 LexoraSystemTab.FOCUS -> PomodoroRoutinesSubScreen(prefs, palette, isBn, onReturnCore)
                 LexoraSystemTab.SHIELD -> TitaniumVaultScreen(prefs, palette, isBn)

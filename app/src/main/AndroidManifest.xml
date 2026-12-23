@@ -180,16 +180,6 @@
                 android:value="Persistent 24/7 notification voice reader guard, live playback anchor, and custom voice schedule monitor" />
         </service>
 
-        <!-- Automatic Islamic Voice Reminders (Ramadan Sehri/Iftar + Five Daily Prayers) -->
-        <service
-            android:name=".service.IslamicVoiceService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse"
-            android:stopWithTask="false">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Automatic Ramadan and prayer time voice reminders that speak with the screen off" />
-        </service>
 
         <!-- 24/7 Offline Dual-Engine Always-On Voice Wake & Closed-Domain Assistant -->
         <service
@@ -298,26 +288,6 @@
             android:name=".receiver.ImmortalReviveReceiver"
             android:exported="false" />
 
-        <!-- Automatic Islamic Reminder Exact-Alarm Receiver -->
-        <receiver
-            android:name=".calendar.IslamicReminderReceiver"
-            android:exported="false" />
-
-        <!-- Boot, Unlock & App Update Recovery Receiver -->
-        <receiver
-            android:name=".receiver.SystemRecoveryReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.USER_UNLOCKED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-            </intent-filter>
-        </receiver>
 
     </application>
 </manifest>

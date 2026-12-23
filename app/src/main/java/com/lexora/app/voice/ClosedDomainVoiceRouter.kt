@@ -1,10 +1,7 @@
 package com.lexora.app.voice
 
 import android.content.Context
-import com.lexora.app.calendar.IslamicReminderEngine
-import com.lexora.app.calendar.IslamicReminderScheduler
-import com.lexora.app.calendar.RamadanCalendarEngine
-import com.lexora.app.calendar.TripleCalendarEngine
+import com.lexora.app.calendar.ApexCalendarEngine
 import com.lexora.app.data.LexoraPrefs
 import com.lexora.app.engine.LexoraStateHub
 import com.lexora.app.service.ImmortalKeepAliveService
@@ -57,47 +54,6 @@ object ClosedDomainVoiceRouter {
         if (externalBlockTerms.any { lower.contains(it) }) {
             return null
         }
-
-        val hasRamadan = lower.contains("রমজান") || lower.contains("রামাদান") || lower.contains("রোজা") ||
-            lower.contains("রোজার") || lower.contains("রোজায়") || lower.contains("রোজায়") ||
-            lower.contains("সেহরি") || lower.contains("সেহরী") || lower.contains("ইফতার") ||
-            lower.contains("ramadan") || lower.contains("ramzan") || lower.contains("sehri") ||
-            lower.contains("seheri") || lower.contains("suhoor") || lower.contains("iftar") || lower.contains("roja")
-        val hasPrayerWord = lower.contains("নামাজ") || lower.contains("নামায") ||
-            lower.contains("সলাত") || lower.contains("ফজর") || lower.contains("জোহর") ||
-            lower.contains("যোহর") || lower.contains("আসর") || lower.contains("মাগরিব") ||
-            lower.contains("মাগরীব") || lower.contains("এশা") || lower.contains("ইশা") ||
-            lower.contains("জুমা") || lower.contains("জুম্মা") || lower.contains("নামায") ||
-            lower.contains("prayer") || lower.contains("namaz") || lower.contains("salah") ||
-            lower.contains("salat") || lower.contains("fajr") || lower.contains("dhuhr") ||
-            lower.contains("asr") || lower.contains("maghrib") || lower.contains("isha") ||
-            lower.contains("jummah") || lower.contains("jumma")
-        val hasIslamicReminderWord = lower.contains("রিমাইন্ডার") || lower.contains("রিমাইন্ডার") ||
-            lower.contains("মনে করিয়ে") || lower.contains("মনে করিয়ে") ||
-            lower.contains("reminder") || lower.contains("remind")
-        val turnOff = lower.contains("বন্ধ") || lower.contains("অফ") || lower.contains("off") ||
-            lower.contains("disable") || lower.contains("stop")
-        val turnOn = lower.contains("চালু") || lower.contains("অন কর") || lower.contains("on কর") ||
-            lower.contains("turn on") || lower.contains("enable") || lower.contains("start")
-        val hasIslamicContext = hasRamadan || hasPrayerWord || lower.contains("ইসলামিক") ||
-            lower.contains("islamic") || lower.contains("সলামি") || lower.contains("ইসলামী")
-        if (hasIslamicReminderWord && hasIslamicContext && (turnOff || turnOn)) {
-            return if (turnOff) VoiceSlot.ISLAMIC_REMINDERS_OFF else VoiceSlot.ISLAMIC_REMINDERS_ON
-        }
-
-        if (hasRamadan) {
-            if (lower.contains("সেহরি") || lower.contains("সেহরী") || lower.contains("sehri") ||
-                lower.contains("seheri") || lower.contains("suhoor")
-            ) {
-                return VoiceSlot.RAMADAN_SEHRI
-            }
-            if (lower.contains("ইফতার") || lower.contains("iftar")) {
-                return VoiceSlot.RAMADAN_IFTAR
-            }
-            return VoiceSlot.RAMADAN_ALL
-        }
-
-        if (hasPrayerWord) return VoiceSlot.PRAYER_TIMES
 
         val hasArabic = lower.contains("আরবি") || lower.contains("আরবী") ||
             lower.contains("হিজরি") || lower.contains("হিজরী") ||
@@ -214,38 +170,16 @@ object ClosedDomainVoiceRouter {
             VoiceSlot.CAL_ARABIC,
             VoiceSlot.CAL_WEEKDAY,
             VoiceSlot.CAL_MONTH_DAYS -> {
-                val info = TripleCalendarEngine.getToday(appCtx)
-                val msg = TripleCalendarEngine.buildVoiceAnswer(info, slot, isBn)
-                VoiceAnswerPayload(msg, isBn, slot)
-            }
-            VoiceSlot.RAMADAN_ALL,
-            VoiceSlot.RAMADAN_SEHRI,
-            VoiceSlot.RAMADAN_IFTAR -> {
-                val msg = RamadanCalendarEngine.buildVoiceAnswer(appCtx, slot, isBn)
-                VoiceAnswerPayload(msg, isBn, slot)
-            }
-            VoiceSlot.PRAYER_TIMES -> {
-                val msg = IslamicReminderEngine.buildPrayerAnswer(appCtx, "", isBn)
-                VoiceAnswerPayload(msg, isBn, slot)
-            }
-            VoiceSlot.ISLAMIC_REMINDERS_ON -> {
-                prefs.islamicRemindersEnabled = true
-                IslamicReminderScheduler.scheduleNext(appCtx)
-                val msg = if (isBn) {
-                    "ইনশাআল্লাহ। ইসলামিক ভয়েস রিমাইন্ডার চালু করেছি। এখন সেহরি, ইফতার ও পাঁচ ওয়াক্ত নামাজের সময় হলে আমি নিজে থেকেই আপনাকে মনে করিয়ে দেব।"
-                } else {
-                    "Islamic voice reminders are now enabled. I will announce Sehri, Iftar and the five daily prayers automatically."
+                val info = ApexCalendarEngine.today(appCtx)
+                val like = when (slot) {
+                    VoiceSlot.CAL_ENGLISH -> ApexCalendarEngine.VoiceSlotLike.ENGLISH
+                    VoiceSlot.CAL_BANGLA -> ApexCalendarEngine.VoiceSlotLike.BANGLA
+                    VoiceSlot.CAL_ARABIC -> ApexCalendarEngine.VoiceSlotLike.HIJRI
+                    VoiceSlot.CAL_WEEKDAY -> ApexCalendarEngine.VoiceSlotLike.WEEKDAY
+                    VoiceSlot.CAL_MONTH_DAYS -> ApexCalendarEngine.VoiceSlotLike.MONTH_DAYS
+                    else -> ApexCalendarEngine.VoiceSlotLike.ALL
                 }
-                VoiceAnswerPayload(msg, isBn, slot)
-            }
-            VoiceSlot.ISLAMIC_REMINDERS_OFF -> {
-                prefs.islamicRemindersEnabled = false
-                IslamicReminderScheduler.cancel(appCtx)
-                val msg = if (isBn) {
-                    "ইসলামিক ভয়েস রিমাইন্ডার বন্ধ করেছি। আপনি যখন চাইবেন তখন আবার ভয়েসে জিজ্ঞেস করলেই সময় জানিয়ে দেব।"
-                } else {
-                    "Islamic voice reminders are turned off. You can still ask me the times by voice anytime."
-                }
+                val msg = ApexCalendarEngine.buildVoiceAnswer(info, like, isBn)
                 VoiceAnswerPayload(msg, isBn, slot)
             }
             VoiceSlot.APP_REPLAY -> {

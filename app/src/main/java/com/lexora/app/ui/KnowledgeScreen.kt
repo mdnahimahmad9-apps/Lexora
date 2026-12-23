@@ -1,0 +1,318 @@
+package com.lexora.app.ui
+
+import android.net.Uri
+import android.speech.tts.TextToSpeech
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lexora.app.books.BookAnswer
+import com.lexora.app.books.BookHit
+import com.lexora.app.books.BookImporter
+import com.lexora.app.books.BookReasoner
+import com.lexora.app.books.BookStore
+import com.lexora.app.data.LexoraPrefs
+import com.lexora.app.voice.SpeechLang
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Apex-Edge knowledge screen: 100% offline book library with tri-hybrid search
+ * (FTS5 + vector + native rank fusion). Every answer is returned verbatim with
+ * its book title, chapter and page, so the app never invents facts.
+ */
+@Composable
+fun KnowledgeScreen(
+    prefs: LexoraPrefs,
+    palette: LexoraPalette,
+    isBn: Boolean,
+    tts: TextToSpeech?,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var query by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf<String?>(null) }
+    var answer by remember { mutableStateOf<BookAnswer?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val books = remember { mutableStateListOf<String>() }
+
+    fun reloadBooks() {
+        scope.launch {
+            val list = withContext(Dispatchers.IO) {
+                runCatching { BookStore.get(context).listBooks() }.getOrDefault(emptyList())
+            }
+            books.clear()
+            list.forEach { books.add("${it.title} • ${it.chunkCount} ${tr(isBn, "অংশ", "parts")}") }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) { reloadBooks() }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        status = tr(isBn, "বই পড়া হচ্ছে...", "Reading the book...")
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { BookImporter.import(context, uri) }
+            busy = false
+            status = if (result.ok) {
+                tr(isBn, "বই যোগ হয়েছে: ${result.book?.title}", "Book added: ${result.book?.title}")
+            } else {
+                result.error ?: tr(isBn, "বই যোগ করা যায়নি", "The book could not be added")
+            }
+            reloadBooks()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(
+            tr(isBn, "নলেজ ইঞ্জিন", "Knowledge Engine"),
+            color = palette.textPrimary,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+        Text(
+            tr(
+                isBn,
+                "অফলাইন বই থেকে হুবহু উত্তর, বই-অধ্যায়-পৃষ্ঠা সহ",
+                "Verbatim answers from offline books, with title, chapter and page"
+            ),
+            color = palette.textSecondary,
+            fontSize = 12.sp
+        )
+        Spacer(Modifier.height(12.dp))
+
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(tr(isBn, "প্রশ্ন লিখুন", "Ask a question")) },
+            shape = RoundedCornerShape(18.dp)
+        )
+        Spacer(Modifier.height(10.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(palette.primary)
+                    .clickable {
+                        if (query.isBlank() || busy) return@clickable
+                        busy = true
+                        status = tr(isBn, "খোঁজা হচ্ছে...", "Searching...")
+                        scope.launch {
+                            val lang = if (isBn) SpeechLang.BANGLA else SpeechLang.ENGLISH
+                            val res = withContext(Dispatchers.Default) {
+                                runCatching { BookReasoner.answer(context, query, lang) }.getOrNull()
+                            }
+                            busy = false
+                            answer = res
+                            status = when {
+                                res == null -> tr(isBn, "উত্তর পাওয়া যায়নি", "No answer found")
+                                res.hits.isEmpty() -> tr(
+                                    isBn,
+                                    "বইয়ে এই প্রশ্নের কিছু পাওয়া যায়নি",
+                                    "Nothing about that in your books"
+                                )
+                                else -> null
+                            }
+                        }
+                    }
+                    .padding(horizontal = 18.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    tr(isBn, "খুঁজুন", "Search"),
+                    color = palette.bgDeep,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(palette.glassSurface)
+                    .border(1.dp, palette.glassBorder, RoundedCornerShape(50))
+                    .clickable {
+                        picker.launch(
+                            arrayOf(
+                                "application/pdf",
+                                "application/epub+zip",
+                                "text/plain",
+                                "application/json"
+                            )
+                        )
+                    }
+                    .padding(horizontal = 18.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    tr(isBn, "বই যোগ করুন", "Add book"),
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+        }
+
+        status?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, color = palette.textSecondary, fontSize = 12.sp)
+        }
+
+        answer?.let { a ->
+            Spacer(Modifier.height(14.dp))
+            val answerText = a.text.ifBlank { tr(isBn, "উত্তর নেই", "No answer") }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(palette.glassSurface)
+                    .border(1.dp, palette.glassBorder, RoundedCornerShape(22.dp))
+                    .padding(14.dp)
+            ) {
+                Text(
+                    tr(isBn, "উত্তর (হুবহু)", "Answer (verbatim)"),
+                    color = palette.primary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    com.lexora.app.textintegrity.TextIntegrity.contentDisplay(answerText),
+                    color = palette.textPrimary,
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(palette.primary.copy(alpha = 0.2f))
+                            .clickable {
+                                tts?.speak(
+                                    answerText,
+                                    TextToSpeech.QUEUE_FLUSH,
+                                    null,
+                                    "knowledge-answer"
+                                )
+                            }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            tr(isBn, "পড়ে শোনাও", "Speak"),
+                            color = palette.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                if (a.hits.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        tr(isBn, "সোর্স", "Sources"),
+                        color = palette.textSecondary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp
+                    )
+                    a.hits.take(5).forEach { hit -> HitCard(hit, palette, isBn) }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        Text(
+            tr(isBn, "আপনার লাইব্রেরি", "Your library"),
+            color = palette.textPrimary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp
+        )
+        if (books.isEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                tr(isBn, "এখনো কোনো বই যোগ করা হয়নি", "No books added yet"),
+                color = palette.textSecondary,
+                fontSize = 12.sp
+            )
+        } else {
+            books.forEach { name ->
+                Text(
+                    "• $name",
+                    color = palette.textSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun HitCard(hit: BookHit, palette: LexoraPalette, isBn: Boolean) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(palette.glassSurface.copy(alpha = 0.6f))
+            .padding(10.dp)
+    ) {
+        Text(
+            hit.bookTitle,
+            color = palette.textPrimary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp
+        )
+        Text(
+            "${tr(isBn, "অধ্যায়", "Chapter")}: ${hit.chapter}  •  ${tr(isBn, "পৃষ্ঠা", "Page")}: ${hit.pageLabel}",
+            color = palette.primary,
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            com.lexora.app.textintegrity.TextIntegrity.contentDisplay(hit.text.take(320)),
+            color = palette.textSecondary,
+            fontSize = 12.sp
+        )
+    }
+}
