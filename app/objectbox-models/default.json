@@ -4,30 +4,30 @@
   "_note3": "If you have VCS merge conflicts, you must resolve them according to ObjectBox docs.",
   "entities": [
     {
-      "id": "1:3377813713851646098",
-      "lastPropertyId": "4:1793391026663596199",
+      "id": "1:7028962343965532663",
+      "lastPropertyId": "4:3202566668209315945",
       "name": "BookVector",
       "properties": [
         {
-          "id": "1:8490627070437276351",
+          "id": "1:5180902442386468480",
           "name": "id",
           "type": 6,
           "flags": 1
         },
         {
-          "id": "2:2180758798042054656",
+          "id": "2:2313692215089659872",
           "name": "chunkId",
           "type": 6
         },
         {
-          "id": "3:6523941992464445850",
+          "id": "3:6871442058562235861",
           "name": "bookId",
           "type": 6
         },
         {
-          "id": "4:1793391026663596199",
+          "id": "4:3202566668209315945",
           "name": "vector",
-          "indexId": "1:5250596938766854179",
+          "indexId": "1:2678352364780761554",
           "type": 28,
           "flags": 8
         }
@@ -35,8 +35,8 @@
       "relations": []
     }
   ],
-  "lastEntityId": "1:3377813713851646098",
-  "lastIndexId": "1:5250596938766854179",
+  "lastEntityId": "1:7028962343965532663",
+  "lastIndexId": "1:2678352364780761554",
   "lastRelationId": "0:0",
   "lastSequenceId": "0:0",
   "modelVersion": 5,

@@ -1,51 +1,188 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- 100% offline app: it does not request INTERNET permission. -->
+    <!-- 100% offline: no INTERNET permission. -->
+    <uses-permission
+        android:name="com.google.android.gms.permission.AD_ID"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
 
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Core 24/7 Immortal Shield, Promoted Live Updates, Mic Wake & Android 17 Media/SpecialUse FGS -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
-    <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Caller ID & Biometric Security -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- Bluetooth Auto-Profile & Paired Device Picker (API 30 + API 31–37) -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- Anti-Theft Titanium Vault & Silent Intruder Camera Permissions -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Installed App List for App Matrix & Whitelist -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <!-- Android 17 NPU / Edge AI Declaration -->
+    <uses-feature
+        android:name="android.hardware.neural_processing_unit"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.front"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.flash"
+        android:required="false" />
 
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
         <intent>
-            <action android:name="android.speech.RecognitionService" />
+            <action android:name="android.speech.tts.engine.CHECK_TTS_DATA" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.tts.engine.INSTALL_TTS_DATA" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 
     <application
-        android:name=".LexoraApp"
-        android:allowBackup="true"
+        android:name="com.lexora.knowledge.LexoraApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Lexora">
+        android:theme="@style/Theme.Lexora.Apex"
+        android:usesCleartextTraffic="false">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:windowSoftInputMode="adjustResize">
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Lexora.ApexSplash" />
+
+        <!-- Lexora (offline knowledge) entry + services -->
+        <activity
+            android:name="com.lexora.knowledge.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Lexora (offline knowledge) launcher entry -->
+        <activity-alias
+            android:name="com.lexora.knowledge.LexoraLauncherAlias"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="Lexora"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity="com.lexora.knowledge.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
-        <!-- Reads incoming notifications and speaks them with the locked system voice. -->
         <service
-            android:name=".service.LexoraNotificationService"
+            android:name="com.lexora.knowledge.service.LexoraNotificationService"
             android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name="com.lexora.knowledge.service.LexoraAssistantService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- Primary Lexora Core Launcher Entrypoint -->
+        <activity-alias
+            android:name="com.lexora.app.MainLauncherAlias"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <!-- Stealth Camouflage Launcher Alias ("System Audio") -->
+        <activity-alias
+            android:name="com.lexora.app.StealthLauncherAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_stealth"
+            android:label="System Audio"
+            android:roundIcon="@mipmap/ic_launcher_stealth"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <!-- Primary Notification Listener & Gapless Acoustic Engine -->
+        <service
+            android:name=".service.LexoraListenerService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback"
             android:label="@string/app_name"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
@@ -56,11 +193,169 @@
                 android:value="conversations|alerting|ongoing|silent" />
         </service>
 
-        <!-- Hands-free microphone service: on-device speech recognition -> answer -> system TTS. -->
+        <!-- Independent App Volume Orb (floating logo + vertical slider) -->
         <service
-            android:name=".service.LexoraAssistantService"
+            android:name=".service.LexoraVolumeAccessibilityService"
+            android:exported="true"
+            android:label="Lexora Volume Orb"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_volume_hud" />
+        </service>
+
+        <!-- 24/7 Immortal Keep-Alive Anchor & Promoted Live Update Shade Controls -->
+        <service
+            android:name=".service.ImmortalKeepAliveService"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="specialUse|mediaPlayback"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Persistent 24/7 notification voice reader guard, live playback anchor, and custom voice schedule monitor" />
+        </service>
+
+        <!-- Automatic Islamic Voice Reminders (Ramadan Sehri/Iftar + Five Daily Prayers) -->
+        <service
+            android:name=".service.IslamicVoiceService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Automatic Ramadan and prayer time voice reminders that speak with the screen off" />
+        </service>
+
+        <!-- 24/7 Offline Dual-Engine Always-On Voice Wake & Closed-Domain Assistant -->
+        <service
+            android:name=".service.LexoraVoiceWakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone"
+            android:stopWithTask="false" />
+
+        <!-- Android 16/17 Native OS AppFunctions Entrypoint (KSP Generated) -->
+        <service
+            android:name="com.lexora.app.agent.LexoraAppFunctionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"
+            tools:targetApi="36">
+            <property
+                android:name="android.app.appfunctions.schema"
+                android:value="app_functions_schema.xsd" />
+            <property
+                android:name="android.app.appfunctions.v2"
+                android:value="lexora_app_function_service.xml" />
+            <intent-filter>
+                <action android:name="android.app.appfunctions.AppFunctionService" />
+            </intent-filter>
+        </service>
+        <property
+            android:name="android.app.appfunctions.app_metadata"
+            android:resource="@xml/app_metadata" />
+
+        <!-- Quick Settings Tile -->
+        <service
+            android:name=".service.LexoraQuickTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_lexora_tile"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Home Screen 3-Action HUD Widget -->
+        <receiver
+            android:name=".widget.LexoraWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.lexora.app.ACTION_TOGGLE_MASTER" />
+                <action android:name="com.lexora.app.ACTION_MUTE_30M" />
+                <action android:name="com.lexora.app.ACTION_REPLAY_LAST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
+
+        <!-- Jetpack Glance Material 3 Adaptive Home Widget -->
+        <receiver
+            android:name=".widget.LexoraGlanceWidgetReceiver"
+            android:exported="true"
+            android:label="Lexora Prism Widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/glance_widget_info" />
+        </receiver>
+
+        <!-- Direct Boot Aware Anti-Theft Secret SMS Command Receiver -->
+        <receiver
+            android:name=".receiver.AntiTheftSmsReceiver"
+            android:directBootAware="true"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter android:priority="999">
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Direct Boot & SIM-Swap Anti-Theft Receiver (Active Even Before First PIN Unlock) -->
+        <receiver
+            android:name=".receiver.BootAndSimGuardReceiver"
+            android:directBootAware="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.SIM_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Device Admin Intruder Trap, Remote Lock & Uninstall Guard -->
+        <receiver
+            android:name=".receiver.LexoraDeviceAdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Internal Heartbeat, Screen-Off Test, Reminders & Revive Receiver -->
+        <receiver
+            android:name=".receiver.ImmortalReviveReceiver"
+            android:exported="false" />
+
+        <!-- Automatic Islamic Reminder Exact-Alarm Receiver -->
+        <receiver
+            android:name=".calendar.IslamicReminderReceiver"
+            android:exported="false" />
+
+        <!-- Boot, Unlock & App Update Recovery Receiver -->
+        <receiver
+            android:name=".receiver.SystemRecoveryReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 </manifest>

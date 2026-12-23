@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Lexora" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/lexora_bg</item>
+        <item name="android:windowBackground">#0B0908</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Lexora.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#0B0908</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_lexora_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.Lexora</item>
     </style>
 </resources>

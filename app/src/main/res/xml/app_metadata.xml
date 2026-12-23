@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppFunctionAppMetadata
+    xmlns:appfn="http://schemas.android.com/apk/androidx.appfunctions"
+    appfn:instructions="Lexora is an on-device voice notification reader, bKash and bank finance ledger, focus timer, and anti-theft security assistant. Callers can replay the last spoken alert, snooze announcements, query today's finance summary, control focus timers, and search recent alert logs." />

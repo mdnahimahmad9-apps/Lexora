@@ -1,10 +1,29 @@
-# Build outputs
-build/
-.gradle/
-.kotlin/
-local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.jks
+*.keystore
 
-# Large model binaries (exceed GitHub 100MB limit; download separately)
-*.onnx
+.gradle/
+build/
+**/build/
+.cxx/
+objectbox-models/
+local.properties
+.idea/
+.DS_Store
+
+app/libs/*.aar
+app/libs/*.jar
+app/src/main/assets/tessdata/
+app/src/main/assets/tts_bn/
+app/src/main/assets/tts_en/
+app/src/main/assets/kws/
+app/src/main/assets/asr_bn/
+app/src/main/assets/vad/
+app/src/main/assets/speaker/
 app/src/main/assets/sherpa/
 app/src/main/assets/embed/model_quantized.onnx
+app/src/main/assets/.lexora_models_v*.marker

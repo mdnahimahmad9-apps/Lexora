@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_lexora_tile"
+        android:shortcutId="lexora_replay"
+        android:shortcutLongLabel="@string/sc_replay_long"
+        android:shortcutShortLabel="@string/sc_replay_short">
+        <intent
+            android:action="com.lexora.app.SHORTCUT_REPLAY"
+            android:targetClass="com.lexora.app.MainActivity"
+            android:targetPackage="com.lexora.app" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_lexora_tile"
+        android:shortcutId="lexora_mute30"
+        android:shortcutLongLabel="@string/sc_mute_long"
+        android:shortcutShortLabel="@string/sc_mute_short">
+        <intent
+            android:action="com.lexora.app.SHORTCUT_MUTE30"
+            android:targetClass="com.lexora.app.MainActivity"
+            android:targetPackage="com.lexora.app" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_lexora_tile"
+        android:shortcutId="lexora_focus25"
+        android:shortcutLongLabel="@string/sc_focus_long"
+        android:shortcutShortLabel="@string/sc_focus_short">
+        <intent
+            android:action="com.lexora.app.SHORTCUT_FOCUS25"
+            android:targetClass="com.lexora.app.MainActivity"
+            android:targetPackage="com.lexora.app" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_lexora_tile"
+        android:shortcutId="lexora_offtest"
+        android:shortcutLongLabel="@string/sc_test_long"
+        android:shortcutShortLabel="@string/sc_test_short">
+        <intent
+            android:action="com.lexora.app.SHORTCUT_OFF_TEST"
+            android:targetClass="com.lexora.app.MainActivity"
+            android:targetPackage="com.lexora.app" />
+    </shortcut>
+</shortcuts>

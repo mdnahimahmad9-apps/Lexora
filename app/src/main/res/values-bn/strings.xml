@@ -1,5 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Lexora</string>
-    <string name="app_tagline">অফলাইন ভয়েস · ক্যালেন্ডার · বই</string>
+    <string name="widget_desc">Lexora Prism — ২৪/৭ অফলাইন ভয়েস ইন্টেলিজেন্স</string>
+    <string name="widget_title">Lexora • Prism</string>
+    <string name="widget_default_status">Prism কোর ২৪/৭</string>
+    <string name="widget_on">চালু</string>
+
+    <string name="widget_classic_desc">Lexora ক্লাসিক ৩-অ্যাকশন ভয়েস হাড উইজেট</string>
+    <string name="widget_glance_desc">Lexora Material 3 অ্যাডাপ্টিভ Glance উইজেট</string>
+
+    <string name="accessibility_hud_desc">Lexora ভলিউম লোগো দেখায় এবং শুধু অ্যাপের জন্য আলাদা লম্বালম্বী ভলিউম স্লাইডার দেয়</string>
+
+    <string name="sc_replay_short">আবার শোনাও</string>
+    <string name="sc_replay_long">শেষ কথাটা আবার শোনাও</string>
+    <string name="sc_mute_short">৩০ মিনিট বন্ধ</string>
+    <string name="sc_mute_long">ভয়েস ৩০ মিনিট বন্ধ রাখো</string>
+    <string name="sc_focus_short">ফোকাস ২৫ মিনিট</string>
+    <string name="sc_focus_long">২৫ মিনিটের পোমোডোরো শুরু করো</string>
+    <string name="sc_test_short">স্ক্রিন-অফ টেস্ট</string>
+    <string name="sc_test_long">৫ সেকেন্ডের স্ক্রিন-অফ টেস্ট</string>
+
+    <string name="shortcut_replay_short">আবার শোনাও</string>
+    <string name="shortcut_replay_long">শেষ কথাটা আবার শোনাও</string>
+    <string name="shortcut_mute_short">৩০ মিনিট বন্ধ</string>
+    <string name="shortcut_mute_long">ভয়েস ৩০ মিনিট বন্ধ রাখো</string>
+    <string name="shortcut_focus_short">ফোকাস ২৫ মিনিট</string>
+    <string name="shortcut_focus_long">২৫ মিনিটের পোমোডোরো শুরু করো</string>
+    <string name="shortcut_test_short">স্ক্রিন-অফ টেস্ট</string>
+    <string name="shortcut_test_long">৫ সেকেন্ডের স্ক্রিন-অফ টেস্ট</string>
 </resources>

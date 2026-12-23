@@ -1,476 +1,678 @@
 package com.lexora.app
 
-import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import android.speech.tts.TextToSpeech
+import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.AuthenticationRequest
+import androidx.biometric.AuthenticationRequest.Companion.biometricRequest
+import androidx.biometric.AuthenticationRequest.Companion.credentialRequest
+import androidx.biometric.AuthenticationResult
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.biometric.compose.rememberAuthenticationLauncher
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryBooks
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.lexora.app.books.BookAnswer
-import com.lexora.app.books.BookImporter
-import com.lexora.app.books.BookReasoner
-import com.lexora.app.books.BookStore
-import com.lexora.app.books.HybridSearch
-import com.lexora.app.calendar.CalendarAnswer
-import com.lexora.app.calendar.CalendarImportReport
-import com.lexora.app.calendar.CalendarImporter
-import com.lexora.app.calendar.CalendarReasoner
-import com.lexora.app.calendar.CalendarStore
-import com.lexora.app.data.HijriPrefs
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.ui.NavDisplay
 import com.lexora.app.data.LexoraPrefs
-import com.lexora.app.service.AssistantBus
-import com.lexora.app.service.LexoraAssistantService
-import com.lexora.app.ui.AuroraBackground
-import com.lexora.app.ui.BooksScreen
-import com.lexora.app.ui.CalendarScreen
-import com.lexora.app.ui.HomeScreen
-import com.lexora.app.ui.LexoraTabs
-import com.lexora.app.ui.SettingsScreen
-import com.lexora.app.ui.VoiceScreen
-import com.lexora.app.ui.theme.LexoraColors
-import com.lexora.app.ui.theme.LexoraGradient
-import com.lexora.app.ui.theme.LexoraTheme
-import com.lexora.app.voice.LexoraVoiceEngine
+import com.lexora.app.calendar.IslamicReminderScheduler
+import com.lexora.app.engine.LexoraStateHub
+import com.lexora.app.engine.AutomationEngine
+import com.lexora.app.engine.NanoCognitiveEngine
+import com.lexora.app.engine.StudioChimeEngine
+import com.lexora.app.engine.nanoAiEnabled
+import com.lexora.app.security.LexoraHardwareCrypto
+import com.lexora.app.security.DirectBootSecurityCore
+import com.lexora.app.service.LexoraListenerService
+import com.lexora.app.service.LexoraVoiceWakeService
+import com.lexora.app.service.HealthWatchdogWorker
+import com.lexora.app.service.ImmortalKeepAliveService
+import com.lexora.app.ui.AnalyticsHistorySubScreen
+import com.lexora.app.ui.AudioDspSystemTabScreen
+import com.lexora.app.ui.LexoraAppViewModel
+import com.lexora.app.ui.LexoraPalette
+import com.lexora.app.ui.LexoraSystemTab
+import com.lexora.app.ui.AuroraMeshBackground
+import com.lexora.app.ui.CalendarVoiceHubScreen
+import com.lexora.app.ui.RamadanCalendarScreen
+import com.lexora.app.ui.CognitiveBrainScreen
+import com.lexora.app.ui.CoreSystemTabScreen
+import com.lexora.app.ui.FinanceAndOtpSubScreen
+import com.lexora.app.ui.HardwareSensorLabSubScreen
+import com.lexora.app.ui.PomodoroRoutinesSubScreen
+import com.lexora.app.ui.LexoraLogo
+import com.lexora.app.ui.ScrollableFiveSquircleDock
+import com.lexora.app.ui.SmartDeviceCenterSubScreen
+import com.lexora.app.ui.SubPage
+import com.lexora.app.ui.SystemSettingsTabScreen
+import com.lexora.app.ui.ThemeAndBiometricSubScreen
+import com.lexora.app.ui.TitaniumVaultScreen
+import com.lexora.app.ui.TtsVoicesBrowserSubScreen
+import com.lexora.app.ui.VoiceSystemTabScreen
+import com.lexora.app.ui.paletteFor
+import com.lexora.app.ui.tr
+import com.lexora.app.widget.LexoraWidgetProvider
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
+import java.util.Locale
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
+    private var previewTts: TextToSpeech? = null
+    private lateinit var prefs: LexoraPrefs
+    private var lastBackgroundedAtMs: Long = 0L
+    private var pendingShortcutTab by mutableStateOf<LexoraSystemTab?>(null)
+    private var isUnlockedState = mutableStateOf(true)
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
 
+        window.decorView.filterTouchesWhenObscured = true
+
+        prefs = LexoraPrefs(applicationContext)
+        isUnlockedState.value = !prefs.biometricLockEnabled
+        previewTts = TextToSpeech(applicationContext, this)
+        StudioChimeEngine.warmupCache()
+
+        HealthWatchdogWorker.schedule(applicationContext)
+        LexoraWidgetProvider.refreshAll(applicationContext)
+        ensureServicesBound()
+        handleShortcutIntent(intent)
+
         setContent {
-            LexoraTheme {
-                LexoraRoot()
+            val context = LocalContext.current
+            val appVm: LexoraAppViewModel = viewModel()
+            val appLang by appVm.appLanguage.collectAsStateWithLifecycle()
+            val isBn = appLang == "bn"
+            val currentTheme by appVm.theme.collectAsStateWithLifecycle()
+            val oledBlack by appVm.oledPureBlack.collectAsStateWithLifecycle()
+
+            var currentTab by remember { mutableStateOf(LexoraSystemTab.CORE) }
+            val navBackStack = remember { mutableStateListOf(SubPage.NONE) }
+            val currentSubPage = navBackStack.lastOrNull() ?: SubPage.NONE
+            val isUnlocked by remember { isUnlockedState }
+            var pendingCryptoVerify by remember { mutableStateOf(false) }
+            val palette = remember(currentTheme, oledBlack) { paletteFor(currentTheme, context, oledBlack) }
+
+            val isSensitiveRoute = !isUnlocked ||
+                currentTab == LexoraSystemTab.SHIELD ||
+                currentTab == LexoraSystemTab.FINANCE ||
+                currentSubPage == SubPage.FINANCE_OTP ||
+                currentSubPage == SubPage.ANALYTICS_HISTORY ||
+                currentSubPage == SubPage.THEME_BIOMETRIC
+
+            DisposableEffect(isSensitiveRoute, prefs.secureScreenShieldEnabled, prefs.biometricLockEnabled) {
+                val shouldBlockScreenCapture = !isUnlocked || (prefs.secureScreenShieldEnabled && isSensitiveRoute)
+                if (shouldBlockScreenCapture) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    setRecentsScreenshotEnabled(!prefs.biometricLockEnabled && !prefs.secureScreenShieldEnabled)
+                }
+                onDispose {}
+            }
+
+            val openSubPage: (SubPage) -> Unit = { target ->
+                when (target) {
+                    SubPage.NONE -> while (navBackStack.size > 1) navBackStack.removeLastOrNull()
+                    SubPage.CALENDAR_VOICE -> {
+                        while (navBackStack.size > 1) navBackStack.removeLastOrNull()
+                        currentTab = LexoraSystemTab.CALENDAR
+                    }
+                    SubPage.FINANCE_OTP -> {
+                        while (navBackStack.size > 1) navBackStack.removeLastOrNull()
+                        currentTab = LexoraSystemTab.FINANCE
+                    }
+                    SubPage.POMODORO_ROUTINES -> {
+                        while (navBackStack.size > 1) navBackStack.removeLastOrNull()
+                        currentTab = LexoraSystemTab.FOCUS
+                    }
+                    else -> {
+                        if (navBackStack.lastOrNull() != target) {
+                            navBackStack.add(target)
+                        }
+                    }
+                }
+            }
+            val popSubPage: () -> Unit = {
+                if (navBackStack.size > 1) {
+                    navBackStack.removeLastOrNull()
+                }
+            }
+
+            BackHandler(enabled = currentSubPage == SubPage.NONE && currentTab != LexoraSystemTab.CORE) {
+                currentTab = LexoraSystemTab.CORE
+            }
+
+            LaunchedEffect(pendingShortcutTab) {
+                pendingShortcutTab?.let { target ->
+                    currentTab = target
+                    pendingShortcutTab = null
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                withContext(Dispatchers.IO) {
+                    DirectBootSecurityCore.syncFromUserUnlockedPrefs(applicationContext, prefs)
+                    val posture = LexoraHardwareCrypto.inspectSecurityPosture(applicationContext)
+                    if (posture.isDebuggerAttached) {
+                        prefs.appendSecurityEvent("DEBUGGER_ATTACHED", "Runtime debugger detected on launch")
+                    }
+                }
+                if (prefs.nanoAiEnabled) {
+                    NanoCognitiveEngine.warmup()
+                }
+            }
+
+            val authLauncher = rememberAuthenticationLauncher { result ->
+                when (result) {
+                    is AuthenticationResult.Success -> {
+                        if (pendingCryptoVerify) {
+                            pendingCryptoVerify = false
+                            if (LexoraHardwareCrypto.verifyBiometricCryptoResult(result.crypto?.cipher)) {
+                                isUnlockedState.value = true
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    tr(isBn, "হার্ডওয়্যার ভেরিফিকেশন ব্যর্থ হয়েছে", "Hardware crypto verification failed"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        } else {
+                            isUnlockedState.value = true
+                        }
+                    }
+                    is AuthenticationResult.Error -> pendingCryptoVerify = false
+                    is AuthenticationResult.CustomFallbackSelected -> pendingCryptoVerify = false
+                }
+            }
+
+            val launchBiometric: () -> Unit = {
+                val bm = BiometricManager.from(this@MainActivity)
+                val titleStr = if (prefs.stealthDisguiseMode) "System Audio" else "Lexora Prism"
+                val subStr = if (isBn) "অ্যাপ আনলক করতে ভেরিফাই করুন" else "Authenticate to unlock Lexora"
+
+                val canStrong = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+                val canWeakOrCred = bm.canAuthenticate(
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                ) == BiometricManager.BIOMETRIC_SUCCESS
+                val canCredOnly = bm.canAuthenticate(BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
+
+                if (canStrong) {
+                    val cipher = LexoraHardwareCrypto.createBiometricUnlockCipher(this@MainActivity)
+                    if (cipher != null) {
+                        pendingCryptoVerify = true
+                        authLauncher.launch(
+                            biometricRequest(
+                                title = titleStr,
+                                AuthenticationRequest.Biometric.Fallback.DeviceCredential
+                            ) {
+                                setSubtitle(subStr)
+                                setMinStrength(
+                                    AuthenticationRequest.Biometric.Strength.Class3(
+                                        BiometricPrompt.CryptoObject(cipher)
+                                    )
+                                )
+                            }
+                        )
+                    } else {
+                        pendingCryptoVerify = false
+                        authLauncher.launch(
+                            biometricRequest(
+                                title = titleStr,
+                                AuthenticationRequest.Biometric.Fallback.DeviceCredential
+                            ) { setSubtitle(subStr) }
+                        )
+                    }
+                } else if (canWeakOrCred) {
+                    pendingCryptoVerify = false
+                    authLauncher.launch(
+                        biometricRequest(
+                            title = titleStr,
+                            AuthenticationRequest.Biometric.Fallback.DeviceCredential
+                        ) { setSubtitle(subStr) }
+                    )
+                } else if (canCredOnly) {
+                    pendingCryptoVerify = false
+                    authLauncher.launch(
+                        credentialRequest(title = titleStr) { setSubtitle(subStr) }
+                    )
+                } else {
+                    pendingCryptoVerify = false
+                    isUnlockedState.value = true
+                }
+            }
+
+            LaunchedEffect(isUnlocked) {
+                if (prefs.biometricLockEnabled && !isUnlocked) {
+                    launchBiometric()
+                }
+            }
+
+            MaterialExpressiveTheme(
+                colorScheme = darkColorScheme(
+                    background = palette.bgDeep,
+                    surface = palette.glassSurface,
+                    primary = palette.primary,
+                    secondary = palette.secondary,
+                    onBackground = palette.textPrimary,
+                    onSurface = palette.textPrimary
+                ),
+                motionScheme = MotionScheme.expressive()
+            ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    val isWideScreen = this.maxWidth >= 600.dp
+                    AuroraMeshBackground(palette = palette, oledPureBlack = oledBlack)
+
+                    if (!isUnlocked) {
+                        BiometricLockGate(
+                            palette = palette,
+                            isBn = isBn,
+                            stealth = prefs.stealthDisguiseMode,
+                            onUnlockClick = launchBiometric
+                        )
+                    } else {
+                        Box(modifier = Modifier.widthIn(max = 1100.dp).fillMaxSize().imePadding()) {
+                            NavDisplay(
+                                backStack = navBackStack,
+                                onBack = popSubPage,
+                                entryProvider = entryProvider {
+                                    entry<SubPage> { sub ->
+                                        when (sub) {
+                                            SubPage.FINANCE_OTP -> FinanceAndOtpSubScreen(prefs, palette, isBn, popSubPage)
+                                            SubPage.POMODORO_ROUTINES -> PomodoroRoutinesSubScreen(prefs, palette, isBn, popSubPage)
+                                            SubPage.HARDWARE_SENSOR_LAB -> HardwareSensorLabSubScreen(prefs, palette, isBn, popSubPage)
+                                            SubPage.TTS_VOICES_BROWSER -> TtsVoicesBrowserSubScreen(prefs, palette, isBn, previewTts, popSubPage)
+                                            SubPage.ANALYTICS_HISTORY -> AnalyticsHistorySubScreen(prefs, palette, isBn, popSubPage)
+                                            SubPage.CALENDAR_VOICE -> CalendarVoiceHubScreen(prefs, palette, isBn, previewTts, popSubPage)
+                                            SubPage.SMART_DEVICE_CENTER -> SmartDeviceCenterSubScreen(palette, isBn, popSubPage)
+                                            SubPage.THEME_BIOMETRIC -> ThemeAndBiometricSubScreen(
+                                                prefs = prefs,
+                                                palette = palette,
+                                                currentTheme = currentTheme,
+                                                oledBlack = oledBlack,
+                                                onThemeChange = { appVm.setTheme(it) },
+                                                onOledChange = { appVm.setOledPureBlack(it) },
+                                                isBn = isBn,
+                                                onBack = popSubPage
+                                            )
+                                            SubPage.NONE -> {
+                                                if (isWideScreen) {
+                                                    Row(modifier = Modifier.fillMaxSize()) {
+                                                        WideSquircleRail(
+                                                            selectedTab = currentTab,
+                                                            palette = palette,
+                                                            isBn = isBn,
+                                                            onSelectTab = { currentTab = it }
+                                                        )
+                                                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                                            TenSystemTabHost(
+                                                                currentTab = currentTab,
+                                                                prefs = prefs,
+                                                                palette = palette,
+                                                                isBn = isBn,
+                                                                previewTts = previewTts,
+                                                                onToggleLang = { appVm.toggleLanguage() },
+                                                                onOpenSubPage = openSubPage,
+                                                                onReturnCore = { currentTab = LexoraSystemTab.CORE }
+                                                            )
+                                                        }
+                                                    }
+                                                } else {
+                                                    Scaffold(
+                                                        containerColor = Color.Transparent,
+                                                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                                        bottomBar = {
+                                                            ScrollableFiveSquircleDock(
+                                                                selectedTab = currentTab,
+                                                                isBn = isBn,
+                                                                palette = palette,
+                                                                onSelectTab = { currentTab = it }
+                                                            )
+                                                        }
+                                                    ) { innerPadding ->
+                                                        TenSystemTabHost(
+                                                            currentTab = currentTab,
+                                                            prefs = prefs,
+                                                            palette = palette,
+                                                            isBn = isBn,
+                                                            previewTts = previewTts,
+                                                            onToggleLang = { appVm.toggleLanguage() },
+                                                            onOpenSubPage = openSubPage,
+                                                            onReturnCore = { currentTab = LexoraSystemTab.CORE },
+                                                            modifier = Modifier.padding(innerPadding)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShortcutIntent(intent)
+    }
+
+    private fun handleShortcutIntent(intent: Intent?) {
+        when (intent?.action) {
+            "com.lexora.app.SHORTCUT_REPLAY" -> {
+                LexoraListenerService.replayLastSpoken(applicationContext)
+            }
+            "com.lexora.app.SHORTCUT_MUTE30" -> {
+                prefs.pausedUntilMs = System.currentTimeMillis() + 30 * 60_000L
+                LexoraStateHub.updateTelemetry { it.copy(diagMsg = "Snoozed 30m") }
+                ImmortalKeepAliveService.refreshNotification(applicationContext)
+                LexoraWidgetProvider.refreshAll(applicationContext)
+                val bn = prefs.appLanguage == "bn"
+                Toast.makeText(this, if (bn) "৩০ মিনিটের জন্য ভয়েস মিউট হয়েছে" else "Voice muted for 30 minutes", Toast.LENGTH_SHORT).show()
+            }
+            "com.lexora.app.SHORTCUT_FOCUS25" -> {
+                AutomationEngine.startPomodoro(prefs, 25, 5, isBreak = false, context = applicationContext)
+                ImmortalKeepAliveService.refreshNotification(applicationContext)
+                pendingShortcutTab = LexoraSystemTab.FOCUS
+            }
+            "com.lexora.app.SHORTCUT_OFF_TEST" -> {
+                AutomationEngine.scheduleScreenOffSelfTest(applicationContext, 5)
+                Toast.makeText(this, if (prefs.appLanguage == "bn") "ফোন এখন লক করুন! ৫ সেকেন্ড পর টেস্ট চলবে।" else "Lock phone now! Self-test fires in 5s.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (prefs.biometricLockEnabled && lastBackgroundedAtMs > 0L) {
+            val timeoutMs = prefs.biometricRelockTimeoutSec * 1000L
+            if (System.currentTimeMillis() - lastBackgroundedAtMs >= timeoutMs) {
+                isUnlockedState.value = false
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        lastBackgroundedAtMs = System.currentTimeMillis()
     }
 
     override fun onResume() {
         super.onResume()
-        runCatching { LexoraVoiceEngine.refreshFromSystem() }
-    }
-}
-
-@Composable
-private fun LexoraRoot() {
-    val context = LocalContext.current
-    val prefs = remember { LexoraPrefs.get() }
-    val scope = rememberCoroutineScope()
-
-    var tab by remember { mutableIntStateOf(LexoraTabs.HOME) }
-    var isBn by remember { mutableStateOf(prefs.appLanguage == "bn") }
-    var refreshKey by remember { mutableIntStateOf(0) }
-
-    // Calendar state
-    var calendarBusy by remember { mutableStateOf(false) }
-    var calendarReport by remember { mutableStateOf<CalendarImportReport?>(null) }
-    var calendarAnswer by remember { mutableStateOf<CalendarAnswer?>(null) }
-
-    // Books state
-    var booksBusy by remember { mutableStateOf(false) }
-    var booksBusyLabel by remember { mutableStateOf("") }
-    var booksMessage by remember { mutableStateOf<String?>(null) }
-    var bookAnswer by remember { mutableStateOf<BookAnswer?>(null) }
-
-    val voiceState by LexoraVoiceEngine.state.collectAsStateWithLifecycle()
-    val exchange by AssistantBus.last.collectAsStateWithLifecycle()
-
-    fun pickCalendarImage(uri: Uri) {
-        scope.launch {
-            calendarBusy = true
-            calendarReport = null
-            tab = LexoraTabs.CALENDAR
-            val report = CalendarImporter.importImage(context, uri, HijriPrefs.offset(context))
-            calendarReport = report
-            calendarBusy = false
-            refreshKey++
-        }
+        ensureServicesBound()
     }
 
-    fun pickCalendarPdf(uri: Uri) {
-        scope.launch {
-            calendarBusy = true
-            calendarReport = null
-            tab = LexoraTabs.CALENDAR
-            val report = CalendarImporter.importPdf(context, uri, HijriPrefs.offset(context))
-            calendarReport = report
-            calendarBusy = false
-            refreshKey++
-        }
-    }
-
-    fun importBooks(uris: List<Uri>) {
-        if (uris.isEmpty()) return
-        scope.launch {
-            booksBusy = true
-            booksMessage = null
-            tab = LexoraTabs.BOOKS
-            var ok = 0
-            val errors = ArrayList<String>()
-            for ((i, uri) in uris.withIndex()) {
-                booksBusyLabel = if (isBn) "বই প্রসেস হচ্ছে (${i + 1}/${uris.size})…" else "Processing book (${i + 1}/${uris.size})…"
-                val res = BookImporter.import(context, uri)
-                if (res.ok) ok++ else errors.add(res.error ?: "Unknown error")
-            }
-            booksBusy = false
-            booksBusyLabel = ""
-            booksMessage = if (errors.isEmpty()) {
-                if (isBn) "✓ $ok টি বই যোগ হয়েছে" else "✓ $ok book(s) added"
-            } else {
-                "✓ $ok · ✕ ${errors.first()}"
-            }
-            refreshKey++
-        }
-    }
-
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) pickCalendarImage(uri)
-    }
-    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) pickCalendarPdf(uri)
-    }
-    val bookPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        importBooks(uris)
-    }
-
-    // Voice listen with microphone permission
-    var pendingListen by remember { mutableStateOf(false) }
-    var pendingAskText by remember { mutableStateOf<String?>(null) }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            if (pendingListen) {
-                LexoraAssistantService.listen(context)
-            } else {
-                pendingAskText?.let { LexoraAssistantService.ask(context, it) }
-            }
-        }
-        pendingListen = false
-        pendingAskText = null
-    }
-
-    fun startVoiceListen() {
-        val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (ok) {
-            LexoraAssistantService.listen(context)
-        } else {
-            pendingListen = true
-            pendingAskText = null
-            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
-    }
-
-    fun askByVoice(text: String) {
-        val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (ok) {
-            LexoraAssistantService.ask(context, text)
-        } else {
-            pendingAskText = text
-            pendingListen = false
-            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
-    }
-
-    AuroraBackground {
-        Scaffold(
-            containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                LexoraBottomBar(
-                    selected = tab,
-                    isBn = isBn,
-                    onSelect = { tab = it }
+    private fun ensureServicesBound() {
+        if (prefs.masterSwitch) {
+            ImmortalKeepAliveService.start(applicationContext)
+            ImmortalKeepAliveService.ensureListenerBound(applicationContext)
+            runCatching {
+                NotificationListenerService.requestRebind(
+                    ComponentName(applicationContext, LexoraListenerService::class.java)
                 )
             }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .statusBarsPadding()
-            ) {
-                when (tab) {
-                    LexoraTabs.HOME -> HomeScreen(
-                        isBn = isBn,
-                        voiceReady = voiceState.ready,
-                        exchange = exchange,
-                        refreshKey = refreshKey,
-                        onToggleLang = {
-                            prefs.appLanguage = if (isBn) "en" else "bn"
-                            isBn = !isBn
-                            refreshKey++
-                        },
-                        onListen = { startVoiceListen() },
-                        onNavigate = { tab = it },
-                        onOpenCalendarImage = {
-                            tab = LexoraTabs.CALENDAR
-                            imagePicker.launch(arrayOf("image/*"))
-                        },
-                        onOpenBookPicker = {
-                            tab = LexoraTabs.BOOKS
-                            bookPicker.launch(arrayOf("*/*"))
-                        }
-                    )
+        }
+        if (LexoraVoiceWakeService.isWakeEnabled(applicationContext)) {
+            LexoraVoiceWakeService.start(applicationContext)
+        }
+        runCatching { IslamicReminderScheduler.scheduleNext(applicationContext) }
+    }
 
-                    LexoraTabs.VOICE -> VoiceScreen(
-                        isBn = isBn,
-                        exchange = exchange,
-                        onRequestListen = { startVoiceListen() },
-                        onOpenNotificationSettings = {
-                            runCatching {
-                                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                            }
-                        }
-                    )
-
-                    LexoraTabs.CALENDAR -> CalendarScreen(
-                        isBn = isBn,
-                        busy = calendarBusy,
-                        busyLabel = if (calendarBusy) {
-                            if (isBn) "ছবি সোজা করে অফলাইন OCR চলছে…" else "Straightening and running offline OCR…"
-                        } else "",
-                        report = calendarReport,
-                        askAnswer = calendarAnswer,
-                        exchange = exchange,
-                        refreshKey = refreshKey,
-                        onPickImage = {
-                            if (isBn) {
-                                imagePicker.launch(arrayOf("image/*"))
-                            } else {
-                                imagePicker.launch(arrayOf("image/*"))
-                            }
-                        },
-                        onPickPdf = { pdfPicker.launch(arrayOf("application/pdf")) },
-                        onAsk = { question ->
-                            scope.launch {
-                                val today = LocalDate.now()
-                                calendarAnswer = withContext(Dispatchers.Default) {
-                                    CalendarReasoner.answer(
-                                        question,
-                                        today,
-                                        runCatching { CalendarStore.get(context) }.getOrNull(),
-                                        HijriPrefs.offset(context)
-                                    )
-                                }
-                            }
-                        },
-                        onRequestListen = { startVoiceListen() }
-                    )
-
-                    LexoraTabs.BOOKS -> BooksScreen(
-                        isBn = isBn,
-                        busy = booksBusy,
-                        busyLabel = booksBusyLabel,
-                        message = booksMessage,
-                        answer = bookAnswer,
-                        refreshKey = refreshKey,
-                        onPickBooks = { bookPicker.launch(arrayOf("*/*")) },
-                        onAsk = { question ->
-                            scope.launch {
-                                bookAnswer = BookReasoner.answer(context, question)
-                            }
-                        },
-                        onDeleteBook = { book ->
-                            scope.launch {
-                                withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        BookStore.get(context).deleteBook(book.id)
-                                        HybridSearch.rebuildNativeIndex(context)
-                                    }
-                                }
-                                bookAnswer = null
-                                refreshKey++
-                            }
-                        },
-                        onRequestListen = { startVoiceListen() }
-                    )
-
-                    LexoraTabs.SETTINGS -> SettingsScreen(
-                        isBn = isBn,
-                        voiceReady = voiceState.ready,
-                        refreshKey = refreshKey,
-                        onToggleLang = {
-                            prefs.appLanguage = if (isBn) "en" else "bn"
-                            isBn = !isBn
-                            refreshKey++
-                        },
-                        onOpenNotificationSettings = {
-                            runCatching {
-                                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                            }
-                        },
-                        onOpenTtsSettings = {
-                            runCatching {
-                                context.startActivity(Intent("com.android.settings.TTS_SETTINGS"))
-                            }.onFailure {
-                                runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
-                            }
-                        },
-                        onClearCalendar = {
-                            scope.launch {
-                                withContext(Dispatchers.IO) { runCatching { CalendarStore.get(context).clearAll() } }
-                                calendarReport = null
-                                calendarAnswer = null
-                                refreshKey++
-                            }
-                        },
-                        onClearBooks = {
-                            scope.launch {
-                                withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        BookStore.get(context).clearAll()
-                                        HybridSearch.rebuildNativeIndex(context)
-                                    }
-                                }
-                                bookAnswer = null
-                                booksMessage = null
-                                refreshKey++
-                            }
-                        }
-                    )
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            runCatching {
+                val loc = previewTts?.voice?.locale ?: Locale.getDefault()
+                if (previewTts?.language == null) {
+                    previewTts?.language = loc
                 }
             }
         }
     }
 
-    // Build the native mmap index once when the app opens.
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { runCatching { HybridSearch.rebuildNativeIndex(context) } }
+    override fun onDestroy() {
+        runCatching { previewTts?.stop() }
+        runCatching { previewTts?.shutdown() }
+        previewTts = null
+        super.onDestroy()
     }
 }
 
-private data class BottomItem(val icon: ImageVector, val labelBn: String, val labelEn: String)
+@Composable
+private fun TenSystemTabHost(
+    currentTab: LexoraSystemTab,
+    prefs: LexoraPrefs,
+    palette: LexoraPalette,
+    isBn: Boolean,
+    previewTts: TextToSpeech?,
+    onToggleLang: () -> Unit,
+    onOpenSubPage: (SubPage) -> Unit,
+    onReturnCore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = currentTab,
+            transitionSpec = {
+                (fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220)))
+                    .togetherWith(fadeOut(tween(160)))
+            },
+            label = "tenTabAnim"
+        ) { tab ->
+            when (tab) {
+                LexoraSystemTab.CORE -> CoreSystemTabScreen(
+                    prefs = prefs,
+                    palette = palette,
+                    isBn = isBn,
+                    onToggleLang = onToggleLang,
+                    onOpenSubPage = onOpenSubPage,
+                    tts = previewTts
+                )
+                LexoraSystemTab.VOICE -> VoiceSystemTabScreen(
+                    prefs = prefs,
+                    palette = palette,
+                    isBn = isBn,
+                    tts = previewTts,
+                    onOpenSubPage = onOpenSubPage
+                )
+                LexoraSystemTab.AUDIO_DSP -> AudioDspSystemTabScreen(
+                    prefs = prefs,
+                    palette = palette,
+                    isBn = isBn,
+                    tts = previewTts
+                )
+                LexoraSystemTab.BRAIN -> CognitiveBrainScreen(prefs, palette, isBn, previewTts)
+                LexoraSystemTab.CALENDAR -> CalendarVoiceHubScreen(prefs, palette, isBn, previewTts, onReturnCore)
+                LexoraSystemTab.RAMADAN -> RamadanCalendarScreen(prefs, palette, isBn, previewTts, onReturnCore)
+                LexoraSystemTab.FINANCE -> FinanceAndOtpSubScreen(prefs, palette, isBn, onReturnCore)
+                LexoraSystemTab.FOCUS -> PomodoroRoutinesSubScreen(prefs, palette, isBn, onReturnCore)
+                LexoraSystemTab.SHIELD -> TitaniumVaultScreen(prefs, palette, isBn)
+                LexoraSystemTab.SYSTEM -> SystemSettingsTabScreen(prefs, palette, isBn, onOpenSubPage)
+            }
+        }
+    }
+}
 
 @Composable
-private fun LexoraBottomBar(selected: Int, isBn: Boolean, onSelect: (Int) -> Unit) {
-    val items = listOf(
-        BottomItem(Icons.Rounded.Home, "হোম", "Home"),
-        BottomItem(Icons.Rounded.RecordVoiceOver, "ভয়েস", "Voice"),
-        BottomItem(Icons.Rounded.CalendarMonth, "ক্যালেন্ডার", "Calendar"),
-        BottomItem(Icons.Rounded.LibraryBooks, "বই", "Books"),
-        BottomItem(Icons.Rounded.Tune, "সেটিংস", "Settings")
-    )
-    val shape = RoundedCornerShape(26.dp)
-    Box(
+private fun WideSquircleRail(
+    selectedTab: LexoraSystemTab,
+    palette: LexoraPalette,
+    isBn: Boolean,
+    onSelectTab: (LexoraSystemTab) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    LazyColumn(
         modifier = Modifier
-            .fillMaxWidth()
+            .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+            .width(86.dp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(28.dp))
+            .background(palette.glassSurface.copy(alpha = 0.94f))
+            .border(1.dp, palette.glassBorder, RoundedCornerShape(28.dp)),
+        contentPadding = PaddingValues(vertical = 10.dp, horizontal = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(Color(0xF00C1226))
-                .border(
-                    width = 1.dp,
-                    brush = Brush.linearGradient(
-                        listOf(
-                            LexoraColors.Indigo.copy(alpha = 0.5f),
-                            Color.White.copy(alpha = 0.08f),
-                            LexoraColors.Cyan.copy(alpha = 0.4f)
-                        )
-                    ),
-                    shape = shape
-                )
-                .padding(7.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items.forEachIndexed { index, item ->
-                val isSelected = index == selected
-                Column(
+        items(LexoraSystemTab.entries, key = { it.name }) { tab ->
+            val selected = tab == selectedTab
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelectTab(tab)
+                    }
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(19.dp))
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(15.dp))
                         .background(
-                            if (isSelected) Brush.linearGradient(LexoraGradient)
-                            else SolidColor(Color.Transparent)
+                            if (tab.isLightTile) Brush.linearGradient(listOf(Color.White, Color(0xFFF1F5F9)))
+                            else Brush.linearGradient(listOf(tab.gradStart, tab.gradEnd))
                         )
-                        .clickable { onSelect(index) }
-                        .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .border(
+                            width = if (selected) 2.2.dp else 0.8.dp,
+                            color = if (selected) tab.gradStart else Color.White.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(15.dp)
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        item.icon,
-                        contentDescription = if (isBn) item.labelBn else item.labelEn,
-                        tint = if (isSelected) Color.White else LexoraColors.TextMuted,
-                        modifier = Modifier.size(21.dp)
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        if (isBn) item.labelBn else item.labelEn,
-                        color = if (isSelected) Color.White else LexoraColors.TextSecondary,
-                        fontSize = 9.5.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1
+                        tab.icon,
+                        tab.titleEn,
+                        tint = if (tab.isLightTile) tab.gradStart else Color.White,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    if (isBn) tab.titleBn else tab.titleEn,
+                    color = if (selected) Color.White else palette.textSecondary,
+                    fontSize = 10.sp,
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun BiometricLockGate(palette: LexoraPalette, isBn: Boolean, stealth: Boolean, onUnlockClick: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        LexoraLogo(palette = palette, sizeDp = 96.dp)
+        Spacer(Modifier.height(18.dp))
+        Text(if (stealth) "System Audio" else "Lexora", color = palette.textPrimary, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+        Text(tr(isBn, "সুরক্ষিত প্রিজম ইঞ্জিন • সিকিউর কোর", "Prism Engine • Secure Core"), color = palette.primary, fontSize = 13.sp)
+        Spacer(Modifier.height(4.dp))
+        Text("Crafted by NAHIM", color = palette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(28.dp))
+        Button(
+            onClick = onUnlockClick,
+            colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.bgDeep),
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.height(52.dp).fillMaxWidth(0.75f)
+        ) {
+            Icon(Icons.Rounded.Fingerprint, null)
+            Spacer(Modifier.width(8.dp))
+            Text(tr(isBn, "আনলক করুন", "Unlock Lexora"), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         }
     }
 }

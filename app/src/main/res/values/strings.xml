@@ -1,5 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Lexora</string>
-    <string name="app_tagline">Offline voice · Calendar · Books</string>
+    <string name="widget_desc">Lexora Prism — 24/7 offline voice intelligence</string>
+    <string name="widget_title">Lexora • Prism</string>
+    <string name="widget_default_status">Prism Core 24/7</string>
+    <string name="widget_on">ON</string>
+
+    <string name="widget_classic_desc">Lexora classic 3-action voice HUD widget</string>
+    <string name="widget_glance_desc">Lexora Material 3 adaptive Glance widget</string>
+
+    <string name="accessibility_hud_desc">Shows the floating Lexora volume logo with an independent app-only vertical volume slider</string>
+
+    <string name="sc_replay_short">Replay</string>
+    <string name="sc_replay_long">Replay Last Spoken</string>
+    <string name="sc_mute_short">Mute 30m</string>
+    <string name="sc_mute_long">Snooze Voice 30m</string>
+    <string name="sc_focus_short">Focus 25m</string>
+    <string name="sc_focus_long">Start 25m Pomodoro</string>
+    <string name="sc_test_short">Off Test</string>
+    <string name="sc_test_long">5s Screen-Off Test</string>
+
+    <string name="shortcut_replay_short">Replay</string>
+    <string name="shortcut_replay_long">Replay Last Spoken</string>
+    <string name="shortcut_mute_short">Mute 30m</string>
+    <string name="shortcut_mute_long">Snooze Voice 30m</string>
+    <string name="shortcut_focus_short">Focus 25m</string>
+    <string name="shortcut_focus_long">Start 25m Pomodoro</string>
+    <string name="shortcut_test_short">Off Test</string>
+    <string name="shortcut_test_long">5s Screen-Off Test</string>
 </resources>
