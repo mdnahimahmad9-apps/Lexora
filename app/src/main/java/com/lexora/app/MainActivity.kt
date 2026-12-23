@@ -122,7 +122,6 @@ import com.lexora.app.ui.SubPage
 import com.lexora.app.ui.SystemSettingsTabScreen
 import com.lexora.app.ui.ThemeAndBiometricSubScreen
 import com.lexora.app.ui.TitaniumVaultScreen
-import com.lexora.app.ui.TtsVoicesBrowserSubScreen
 import com.lexora.app.ui.VoiceSystemTabScreen
 import com.lexora.app.ui.paletteFor
 import com.lexora.app.ui.tr
@@ -381,7 +380,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                             SubPage.FINANCE_OTP -> FinanceAndOtpSubScreen(prefs, palette, isBn, popSubPage)
                                             SubPage.POMODORO_ROUTINES -> PomodoroRoutinesSubScreen(prefs, palette, isBn, popSubPage)
                                             SubPage.HARDWARE_SENSOR_LAB -> HardwareSensorLabSubScreen(prefs, palette, isBn, popSubPage)
-                                            SubPage.TTS_VOICES_BROWSER -> TtsVoicesBrowserSubScreen(prefs, palette, isBn, previewTts, popSubPage)
                                             SubPage.ANALYTICS_HISTORY -> AnalyticsHistorySubScreen(prefs, palette, isBn, popSubPage)
                                             SubPage.CALENDAR_VOICE -> CalendarVoiceHubScreen(prefs, palette, isBn, previewTts, popSubPage)
                                             SubPage.SMART_DEVICE_CENTER -> SmartDeviceCenterSubScreen(palette, isBn, popSubPage)

@@ -1078,6 +1078,14 @@ class LexoraPrefs(context: Context) {
         get() = sp.getBoolean("use_alarm_channel", false)
         set(v) = sp.edit().putBoolean("use_alarm_channel", v).apply()
 
+    /**
+     * True by default: the app voice rides the phone's alarm volume, so the
+     * hardware alarm slider raises or lowers the app volume too.
+     */
+    var linkVolumeToAlarm: Boolean
+        get() = sp.getBoolean("link_volume_alarm", true)
+        set(v) = sp.edit().putBoolean("link_volume_alarm", v).apply()
+
     var repeatUrgentCount: Int
         get() = sp.getInt("repeat_urgent_count", 1)
         set(v) = sp.edit().putInt("repeat_urgent_count", v).apply()

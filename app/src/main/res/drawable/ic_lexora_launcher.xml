@@ -10,56 +10,50 @@
             <gradient
                 android:type="radial"
                 android:centerX="54"
-                android:centerY="42"
-                android:gradientRadius="86"
-                android:startColor="#42200E"
-                android:centerColor="#1A0E09"
-                android:endColor="#0B0908" />
+                android:centerY="46"
+                android:gradientRadius="78"
+                android:startColor="#3A1C10"
+                android:centerColor="#150C08"
+                android:endColor="#070605" />
         </aapt:attr>
     </path>
 
-    <!-- Prism triangle outline -->
     <path
-        android:fillColor="#00000000"
-        android:pathData="M54,25 L83,78 L25,78 Z"
-        android:strokeWidth="4.2"
+        android:fillColor="#1FFFFFFF"
+        android:strokeWidth="1.6"
         android:strokeLineJoin="round"
-        android:strokeLineCap="round">
+        android:pathData="M54,22 L82,38 L82,70 L54,86 L26,70 L26,38 Z">
         <aapt:attr name="android:strokeColor">
             <gradient
                 android:type="linear"
-                android:startX="25" android:startY="25"
-                android:endX="83" android:endY="78">
+                android:startX="26" android:startY="22"
+                android:endX="82" android:endY="86">
                 <item android:color="#FFFFC53D" android:offset="0" />
                 <item android:color="#FFFF8A2B" android:offset="0.55" />
-                <item android:color="#FFFF3D6E" android:offset="1" />
+                <item android:color="#FFFF3D8B" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Faceted inner plate -->
-    <path
-        android:fillColor="#CC1A1210"
-        android:pathData="M54,40 L70,70 L38,70 Z" />
-    <!-- Bold N monogram -->
+
     <path
         android:fillColor="#00000000"
-        android:pathData="M45,69 L45,49 L63,69 L63,49"
-        android:strokeWidth="5.4"
+        android:pathData="M45,39 L45,68 L64,68"
+        android:strokeWidth="7.4"
         android:strokeLineCap="round"
         android:strokeLineJoin="round">
         <aapt:attr name="android:strokeColor">
             <gradient
                 android:type="linear"
-                android:startX="45" android:startY="49"
-                android:endX="63" android:endY="69">
+                android:startX="43" android:startY="37"
+                android:endX="66" android:endY="70">
                 <item android:color="#FFFFFFFF" android:offset="0" />
-                <item android:color="#FFFFC53D" android:offset="0.5" />
+                <item android:color="#FFFFE0A8" android:offset="0.45" />
                 <item android:color="#FFFF8A2B" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Spark node -->
+
     <path
         android:fillColor="#FFFFE7C2"
-        android:pathData="M54,24 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0" />
+        android:pathData="M62,36 L64.4,41.6 L70,44 L64.4,46.4 L62,52 L59.6,46.4 L54,44 L59.6,41.6 Z" />
 </vector>

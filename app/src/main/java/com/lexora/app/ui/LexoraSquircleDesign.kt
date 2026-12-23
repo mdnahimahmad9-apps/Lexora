@@ -98,7 +98,7 @@ enum class LexoraSystemTab(
 }
 
 /**
- * Lexora Prism emblem: a faceted prism ring holding a luminous "N" monogram.
+ * Lexora Prism emblem: a faceted prism ring holding a luminous "L" monogram.
  */
 @Composable
 fun LexoraLogo(palette: LexoraPalette, sizeDp: Dp = 44.dp) {
@@ -131,12 +131,12 @@ fun LexoraLogo(palette: LexoraPalette, sizeDp: Dp = 44.dp) {
             center = c
         )
 
-        // Rotating faceted outer prism ring
+        // Rotating faceted outer prism ring (six facets, modern premium look)
         rotate(degrees = sweep, pivot = c) {
             val r = s * 0.42f
-            val tri = Path().apply {
-                for (i in 0 until 3) {
-                    val a = Math.toRadians(120.0 * i - 90.0)
+            val hex = Path().apply {
+                for (i in 0 until 6) {
+                    val a = Math.toRadians(60.0 * i - 90.0)
                     val px = c.x + (r * kotlin.math.cos(a)).toFloat()
                     val py = c.y + (r * kotlin.math.sin(a)).toFloat()
                     if (i == 0) moveTo(px, py) else lineTo(px, py)
@@ -144,7 +144,7 @@ fun LexoraLogo(palette: LexoraPalette, sizeDp: Dp = 44.dp) {
                 close()
             }
             drawPath(
-                path = tri,
+                path = hex,
                 brush = Brush.sweepGradient(
                     listOf(palette.primary, palette.secondary, palette.tertiary, palette.primary),
                     center = c
@@ -171,15 +171,14 @@ fun LexoraLogo(palette: LexoraPalette, sizeDp: Dp = 44.dp) {
             style = Stroke(width = s * 0.022f)
         )
 
-        // Luminous "N" monogram
-        val n = Path().apply {
-            moveTo(c.x - s * 0.135f, c.y + s * 0.135f)
-            lineTo(c.x - s * 0.135f, c.y - s * 0.135f)
-            lineTo(c.x + s * 0.135f, c.y + s * 0.135f)
-            lineTo(c.x + s * 0.135f, c.y - s * 0.135f)
+        // Luminous "L" monogram
+        val l = Path().apply {
+            moveTo(c.x - s * 0.105f, c.y - s * 0.145f)
+            lineTo(c.x - s * 0.105f, c.y + s * 0.125f)
+            lineTo(c.x + s * 0.135f, c.y + s * 0.125f)
         }
         drawPath(
-            path = n,
+            path = l,
             brush = Brush.linearGradient(
                 listOf(Color.White, palette.primary, palette.secondary),
                 start = Offset(c.x - s * 0.16f, c.y - s * 0.16f),

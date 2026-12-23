@@ -10,21 +10,16 @@
             <gradient
                 android:type="radial"
                 android:centerX="54"
-                android:centerY="42"
-                android:gradientRadius="86"
-                android:startColor="#42200E"
-                android:centerColor="#1A0E09"
-                android:endColor="#0B0908" />
+                android:centerY="46"
+                android:gradientRadius="78"
+                android:startColor="#3A1C10"
+                android:centerColor="#150C08"
+                android:endColor="#070605" />
         </aapt:attr>
     </path>
-    <path
-        android:pathData="M54,12 L94,54 L54,96 L14,54 Z"
+    <!-- Soft prism sheen, keeps the tile premium on light and dark launchers -->
+    <path android:pathData="M54,18 L88,54 L54,90 L20,54 Z"
         android:fillColor="#00000000"
         android:strokeWidth="1"
-        android:strokeColor="#33FF8A2B" />
-    <path
-        android:pathData="M54,24 L82,78 L26,78 Z"
-        android:fillColor="#00000000"
-        android:strokeWidth="0.8"
         android:strokeColor="#26FFC53D" />
 </vector>

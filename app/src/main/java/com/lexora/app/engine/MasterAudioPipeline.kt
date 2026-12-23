@@ -370,7 +370,7 @@ object MasterAudioPipeline {
     private fun resolveAudioRouting(prefs: LexoraPrefs): Pair<Int, Int> {
         val channel = prefs.audioOutputChannel
         val usage = when {
-            prefs.useAlarmChannelInSilent || channel == AudioOutputChannel.ALARM -> AudioAttributes.USAGE_ALARM
+            prefs.linkVolumeToAlarm || prefs.useAlarmChannelInSilent || channel == AudioOutputChannel.ALARM -> AudioAttributes.USAGE_ALARM
             channel == AudioOutputChannel.LEXORA_DEDICATED -> AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY
             channel == AudioOutputChannel.NOTIFICATION -> AudioAttributes.USAGE_NOTIFICATION
             else -> AudioAttributes.USAGE_MEDIA

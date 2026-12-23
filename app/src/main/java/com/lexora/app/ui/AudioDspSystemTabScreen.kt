@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.lexora.app.data.LexoraPrefs
+import com.lexora.app.engine.AlarmVolumeLink
 import com.lexora.app.engine.AudioOutputChannel
 import com.lexora.app.engine.EqPreset
 import com.lexora.app.engine.MasterAudioPipeline
@@ -63,6 +64,9 @@ fun AudioDspSystemTabScreen(
     val context = LocalContext.current
 
     var indVolume by remember { mutableIntStateOf(prefs.independentVolumePct) }
+    var linkAlarm by remember { mutableStateOf(prefs.linkVolumeToAlarm) }
+    var alarmLevel by remember { mutableIntStateOf(AlarmVolumeLink.currentVolume(context)) }
+    val alarmMax = remember { AlarmVolumeLink.maxVolume(context) }
     var preAmpDb by remember { mutableIntStateOf(prefs.preAmpBoostDb) }
     var clarityPct by remember { mutableIntStateOf(prefs.vocalClarityPct) }
     var ambientBoost by remember { mutableStateOf(prefs.ambientClarityBoost) }
@@ -82,6 +86,8 @@ fun AudioDspSystemTabScreen(
         volOrbServiceOn = LexoraVolumeAccessibilityService.isServiceEnabled(context)
         volOrbEnabled = LexoraVolumeAccessibilityService.isVolumeHudEnabled(context)
         indVolume = prefs.independentVolumePct
+        linkAlarm = prefs.linkVolumeToAlarm
+        alarmLevel = AlarmVolumeLink.currentVolume(context)
     }
 
     LazyColumn(
@@ -229,7 +235,10 @@ fun AudioDspSystemTabScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        tr(isBn, "ভলিউম গেইন: $indVolume%", "Voice Gain: $indVolume%"),
+                        if (linkAlarm)
+                            tr(isBn, "ফোনের অ্যালার্ম ভলিউম: $alarmLevel/$alarmMax", "Phone alarm volume: $alarmLevel/$alarmMax")
+                        else
+                            tr(isBn, "ভলিউম গেইন: $indVolume%", "Voice Gain: $indVolume%"),
                         color = palette.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold, style = TabularTextStyle
                     )
                     TextButton(onClick = {
@@ -245,7 +254,37 @@ fun AudioDspSystemTabScreen(
                         Text(tr(isBn, "পিওর রিসেট", "Factory Pure"), color = palette.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                OmegaSlider(indVolume.toFloat(), { indVolume = it.toInt(); prefs.independentVolumePct = indVolume }, 10f..300f, palette)
+                OsToggleRow(
+                    tr(isBn, "অ্যাপ ভলিউম ফোনের অ্যালার্মের সাথে যুক্ত", "Link app volume to phone alarm"),
+                    tr(isBn, "অ্যালার্মের ভলিউম বাড়ালে অ্যাপের আওয়াজ বাড়বে, কমালে কমবে", "Raise the alarm volume and Lexora speaks louder; lower it and Lexora gets quieter"),
+                    linkAlarm, palette
+                ) { wantOn ->
+                    linkAlarm = wantOn
+                    prefs.linkVolumeToAlarm = wantOn
+                    if (wantOn) {
+                        indVolume = 100
+                        prefs.independentVolumePct = 100
+                        alarmLevel = AlarmVolumeLink.currentVolume(context)
+                    }
+                    MasterAudioPipeline.clearClipCache(context)
+                }
+                if (linkAlarm) {
+                    OmegaSlider(
+                        alarmLevel.toFloat(),
+                        {
+                            alarmLevel = it.toInt()
+                            AlarmVolumeLink.setVolume(context, alarmLevel)
+                        },
+                        0f..alarmMax.toFloat(),
+                        palette
+                    )
+                    Text(
+                        tr(isBn, "অ্যালার্ম ও অ্যাপের সাউন্ড একই ভলিউমে চলছে", "Lexora and the phone alarm now share one volume"),
+                        color = palette.textSecondary, fontSize = 10.sp
+                    )
+                } else {
+                    OmegaSlider(indVolume.toFloat(), { indVolume = it.toInt(); prefs.independentVolumePct = indVolume }, 10f..300f, palette)
+                }
 
                 Text(
                     tr(isBn, "ম্যানুয়াল প্রি-অ্যাম্প বুস্ট: +$preAmpDb dB", "Pre-Amp Boost: +$preAmpDb dB"),

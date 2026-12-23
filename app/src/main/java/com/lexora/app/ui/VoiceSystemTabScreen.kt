@@ -262,29 +262,17 @@ fun VoiceSystemTabScreen(
 
         // 2. Voice Engine, Speed, Pitch & Bilingual
         item {
-            OsSectionHeader(tr(isBn, "স্পিচ গতি, পিচ ও কণ্ঠস্বর", "Speech Rate, Pitch & Voices"), palette)
+            OsSectionHeader(tr(isBn, "স্পিচ গতি, পিচ ও কণ্ঠস্বর", "Speech Rate, Pitch & Voice"), palette)
             OsBentoCard(palette = palette) {
-                OsNavRow(
-                    title = tr(isBn, "ডিভাইস TTS ভয়েস পিকার", "Device TTS Voices Browser"),
-                    subtitle = tr(isBn, "ফোনে থাকা সব বাংলা/ইংরেজি কণ্ঠস্বর বাছাই করুন", "Browse & test exact installed system voices"),
-                    icon = Icons.Rounded.RecordVoiceOver,
-                    palette = palette
-                ) { onOpenSubPage(SubPage.TTS_VOICES_BROWSER) }
-
-                Spacer(Modifier.height(10.dp))
                 Text(
-                    tr(isBn, "বাছাই করা ভয়েস (সর্বোচ্চ ৩টি)", "Picked Voices (up to 3)"),
+                    tr(isBn, "এক কণ্ঠস্বর সিস্টেম", "One Voice Persona"),
                     color = palette.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold
                 )
-                val pickedVoiceNames = prefs.getTtsVoiceNames()
                 Text(
-                    if (pickedVoiceNames.isEmpty())
-                        tr(isBn, "ফোনের নিজের ডিফল্ট TTS ভয়েস ব্যবহার হচ্ছে। উপরের ব্রাউজার থেকে যেকোনো ৩টি ভয়েস বাছাই করুন — যে ভাষার লেখা, সেই ভাষার ভয়েসই বলবে।", "Phone default TTS voice is active. Pick up to 3 voices from the browser above — each language speaks with the voice you picked for it.")
-                    else pickedVoiceNames.joinToString(" • "),
+                    tr(isBn, "আপনার ফোনের সিস্টেম সেটিংসে যে TTS কণ্ঠস্বর বাছাই করা আছে, অ্যাপ শুধু সেটাই ব্যবহার করে। অ্যাপের ভেতরের আলাদা ভয়েস তালিকা বন্ধ করা হয়েছে। বাংলা, আরবি ও ইংরেজি লেখা একই কণ্ঠে পড়বে।", "Lexora uses only the TTS voice you already chose in Android system settings. The in-app voice list is removed. Bangla, Arabic and English text all read in that one persona."),
                     color = palette.textSecondary, fontSize = 11.sp
                 )
 
-                Spacer(Modifier.height(10.dp))
                 Text(tr(isBn, "গতি (Speed): ${"%.1f".format(speechRate)}x", "Speed: ${"%.1f".format(speechRate)}x"), color = palette.textPrimary, fontSize = 12.sp, style = TabularTextStyle)
                 OmegaSlider(speechRate, { speechRate = it; prefs.speechRate = it }, 0.5f..2.0f, palette)
 

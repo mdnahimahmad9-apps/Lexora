@@ -597,8 +597,7 @@ fun SystemSettingsTabScreen(
             Triple(tr(isBn, "স্মার্ট ডিভাইস সেন্টার (সব ব্র্যান্ড)", "Smart Device Center (All Brands)"), "redmi xiaomi samsung pixel google oneplus oppo realme vivo huawei honor autostart battery android 12 13 14 15 16 17", SubPage.SMART_DEVICE_CENTER),
             Triple(tr(isBn, "স্ক্রিন-অফ টেস্ট ও সেন্সর ল্যাব", "Hardware, Sensor Lab & Diagnostics"), "screen off sensor battery reliability diagnostic cache sqlcipher tink", SubPage.HARDWARE_SENSOR_LAB),
             Triple(tr(isBn, "অ্যানালিটিক্স, বুকমার্ক ও ব্যাকআপ", "Analytics, Bookmarks & Encrypted Backup"), "analytics heatmap history logs backup json export scam phishing", SubPage.ANALYTICS_HISTORY),
-            Triple(tr(isBn, "OS থিম, OLED ও বায়োমেট্রিক লক", "OS Themes, OLED & Biometric Lock"), "theme monet wallpaper oled black fingerprint biometric stealth wipe", SubPage.THEME_BIOMETRIC),
-            Triple(tr(isBn, "ডিভাইস TTS ভয়েস ব্রাউজার", "Device TTS Voices Browser"), "tts voice bangla english speaker", SubPage.TTS_VOICES_BROWSER)
+            Triple(tr(isBn, "OS থিম, OLED ও বায়োমেট্রিক লক", "OS Themes, OLED & Biometric Lock"), "theme monet wallpaper oled black fingerprint biometric stealth wipe", SubPage.THEME_BIOMETRIC)
         )
     }
 

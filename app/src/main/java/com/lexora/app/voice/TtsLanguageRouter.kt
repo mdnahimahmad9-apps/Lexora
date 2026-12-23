@@ -6,19 +6,15 @@ import com.lexora.app.data.LexoraPrefs
 import java.util.Locale
 
 /**
- * Decides which language a chunk of text is spoken in and which phone TTS
- * voice speaks it.
+ * Decides which language a chunk of text is spoken in.
  *
  * Rules:
  * 1. Bangla script text is spoken in Bangla.
  * 2. Arabic script text is spoken in Arabic.
  * 3. Every other text is spoken in English.
- * 4. The phone's own TTS engine is always the base engine.
- * 5. From the up-to-3 voices picked in the in-app TTS browser, the voice
- *    that matches the text language is used (male or female, as picked).
- *    If none matches, the phone's own default voice for that language is used.
- * 6. The app-internal offline neural voice is used for Bangla and Arabic,
- *    and only when the user turns it on in the TTS browser.
+ * 4. The phone's own default voice for each language is used. The old
+ *    "pick up to 3 voices" browser is gone, so one persona is kept for the
+ *    whole app: the voice the user already chose in Android system settings.
  */
 object TtsLanguageRouter {
 
@@ -50,20 +46,12 @@ object TtsLanguageRouter {
     }
 
     /**
-     * Returns the picked phone TTS voice for this language, or null when the
-     * phone's own default voice for the language must be used.
+     * Always null: no in-app voice picking any more. Every caller then uses the
+     * phone's own default voice for the language, which is the one persona the
+     * user selected in Android system settings.
      */
-    fun pickSelectedVoice(engine: TextToSpeech?, prefs: LexoraPrefs, lang: String): Voice? {
-        if (engine == null || !prefs.useSystemDefaultVoice) return null
-        val names = prefs.getTtsVoiceNames()
-        if (names.isEmpty()) return null
-        val voices = runCatching { engine.voices?.toList().orEmpty() }.getOrDefault(emptyList())
-        for (name in names) {
-            val v = voices.firstOrNull { it.name == name } ?: continue
-            if (v.locale.language.equals(lang, ignoreCase = true)) return v
-        }
-        return null
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun pickSelectedVoice(engine: TextToSpeech?, prefs: LexoraPrefs, lang: String): Voice? = null
 
     fun localeFor(lang: String): Locale = when (lang.lowercase(Locale.ENGLISH)) {
         BN -> Locale.forLanguageTag("bn-BD")

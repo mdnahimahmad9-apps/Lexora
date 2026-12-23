@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,29 +84,21 @@ fun ApexCalendarScreen(
     var showVerify by remember { mutableStateOf(false) }
     var scanStatus by remember { mutableStateOf<String?>(null) }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scanStatus = tr(isBn, "ছবি পড়া হচ্ছে...", "Readng photo...")
+    val runScan: (android.net.Uri) -> Unit = { uri ->
+        scanStatus = tr(isBn, "ছবি বা ফাইল পড়া হচ্ছে...", "Reading photo or file...")
         scope.launch {
             val parsed = withContext(Dispatchers.Default) {
-                val bmp = CalendarOcrUtils.decodeSampled(context, uri)
-                    ?: return@withContext emptyList()
-                val prepared = CalendarOcrUtils.prepareForScriptOcr(bmp)
-                var text = ""
-                CalendarOcrUtils.recognizeLatin(context, prepared) { text = it }
-                // recognizeLatin posts on the main thread; wait for the callback.
-                var waited = 0
-                while (text.isBlank() && waited < 60) {
-                    kotlinx.coroutines.delay(100)
-                    waited++
-                }
+                val input = runCatching { CalendarOcrUtils.readForScan(context, uri) }
+                    .getOrDefault(CalendarOcrUtils.ScanInput("", null))
+                var text = input.text
                 // Tier-2: when the on-device Gemma model is on and present, it
                 // also reads the photo and reports the printed day cells. Its
                 // digits go through the same healing rule and the same
                 // Verify & Edit grid, so nothing is saved unseen.
                 val vision = runCatching {
-                    if (LiteRtLmRouter.isAvailable(context)) {
-                        LiteRtLmRouter.readCalendarImage(context, prepared)
+                    val bmp = input.bitmap
+                    if (bmp != null && LiteRtLmRouter.isAvailable(context)) {
+                        LiteRtLmRouter.readCalendarImage(context, bmp)
                     } else null
                 }.getOrNull()
                 if (vision != null) {
@@ -124,6 +117,17 @@ fun ApexCalendarScreen(
                 tr(isBn, "ছবিতে তারিখ পাওয়া যায়নি", "No dates found in the photo")
             } else null
         }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runScan(uri)
+    }
+
+    // Any file works too: image, PDF page or text/JSON calendar.
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runScan(uri)
     }
 
     Column(
@@ -308,7 +312,10 @@ fun ApexCalendarScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.horizontalScroll(rememberScrollState())
+        ) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
@@ -323,6 +330,26 @@ fun ApexCalendarScreen(
                 Text(
                     tr(isBn, "ক্যালেন্ডার ছবি স্ক্যান", "Scan calendar photo"),
                     color = palette.bgDeep,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(palette.glassSurface)
+                    .border(1.dp, palette.glassBorder, RoundedCornerShape(50))
+                    .clickable {
+                        filePicker.launch(
+                            arrayOf("image/*", "application/pdf", "text/plain", "application/json")
+                        )
+                    }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    tr(isBn, "ফাইল থেকে", "From file"),
+                    color = palette.primary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp
                 )
@@ -513,13 +540,16 @@ fun parseScannedMonths(text: String, year: Int, monthIndex: Int): List<ScannedRo
     val flat = text.replace('\n', ' ')
     val bnSeq = banglaNums.findAll(flat).map { banglaToInt(it.value) }.filter { it in 1..32 }.toList()
     val arSeq = arabicNums.findAll(flat).map { arabicToInt(it.value) }.filter { it in 1..30 }.toList()
-    if (bnSeq.isEmpty() && arSeq.isEmpty()) return emptyList()
+    // Printed English calendars use Latin digits, so they are a first-class
+    // source too (this was the main reason a normal photo found no dates).
+    val latinSeq = latinNums.findAll(flat).map { it.value.toInt() }.filter { it in 1..31 }.toList()
+    if (bnSeq.isEmpty() && arSeq.isEmpty() && latinSeq.isEmpty()) return emptyList()
 
     val days = ApexCalendarEngine.monthDays(year, monthIndex)
     // ICU4J mathematical self-healing: the printed grid is an ordered run where
     // every cell is the previous one + 1, and a new month starts when the run
     // drops back to ১. A misread cell (e.g. ٨ for ٣) therefore repairs itself.
-    val bnHealed = healMonthRun(bnSeq)
+    val bnHealed = if (bnSeq.size >= 3) healMonthRun(bnSeq) else healMonthRun(latinSeq)
     val arHealed = healMonthRun(arSeq, maxDay = 30)
     val out = mutableListOf<ScannedRow>()
     for ((i, d) in days.withIndex()) {

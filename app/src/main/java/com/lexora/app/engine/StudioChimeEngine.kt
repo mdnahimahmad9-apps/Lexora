@@ -77,7 +77,7 @@ object StudioChimeEngine {
     fun playChime(style: ChimeStyle, prefs: LexoraPrefs): Long {
         if (style == ChimeStyle.OFF) return 0L
         val usage = when {
-            prefs.useAlarmChannelInSilent || prefs.audioOutputChannel == AudioOutputChannel.ALARM ->
+            prefs.linkVolumeToAlarm || prefs.useAlarmChannelInSilent || prefs.audioOutputChannel == AudioOutputChannel.ALARM ->
                 AudioAttributes.USAGE_ALARM
             prefs.audioOutputChannel == AudioOutputChannel.LEXORA_DEDICATED ->
                 AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY

@@ -16,6 +16,10 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlin.math.abs
 
 /**
@@ -154,6 +158,71 @@ object CalendarOcrUtils {
             row.sortedBy { it.first.left }.joinToString(" ") { it.second }
         }
     }
+
+    /** What one picked file gave us: OCR text and, for images/PDF, the upright bitmap. */
+    data class ScanInput(val text: String, val bitmap: Bitmap?)
+
+    /** Renders the first page of a PDF at a readable size. */
+    fun renderPdfFirstPage(context: Context, uri: Uri, maxDim: Int = MAX_OCR_DIM): Bitmap? =
+        runCatching {
+            val resolver = context.applicationContext.contentResolver
+            val pfd = resolver.openFileDescriptor(uri, "r") ?: return@runCatching null
+            PdfRenderer(pfd).use { renderer ->
+                if (renderer.pageCount <= 0) return@runCatching null
+                renderer.openPage(0).use { page ->
+                    val scale = maxDim.toFloat() / maxOf(page.width, page.height).coerceAtLeast(1)
+                    val w = (page.width * scale).toInt().coerceAtLeast(1)
+                    val h = (page.height * scale).toInt().coerceAtLeast(1)
+                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(android.graphics.Color.WHITE)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    bmp
+                }
+            }
+        }.getOrNull()
+
+    private fun mimeOf(context: Context, uri: Uri): String =
+        runCatching {
+            context.applicationContext.contentResolver.getType(uri).orEmpty()
+        }.getOrDefault("")
+
+    /**
+     * Reads any calendar file the user picks: an image, a PDF page or a text/JSON
+     * file. Images and PDFs go through OCR; text files are read as they are.
+     */
+    suspend fun readForScan(context: Context, uri: Uri): ScanInput {
+        val mime = mimeOf(context, uri)
+        if (mime.startsWith("text/") || mime.contains("json") || mime.contains("xml")) {
+            val raw = runCatching {
+                context.applicationContext.contentResolver.openInputStream(uri)
+                    ?.bufferedReader()?.use { it.readText() }
+            }.getOrNull().orEmpty()
+            if (raw.isNotBlank()) return ScanInput(raw.take(200_000), null)
+        }
+        val bitmap = when {
+            mime.contains("pdf") -> renderPdfFirstPage(context, uri)
+            else -> decodeSampled(context, uri)
+        }
+        if (bitmap == null) {
+            // Unknown type: still try it as a plain text file before giving up.
+            val raw = runCatching {
+                context.applicationContext.contentResolver.openInputStream(uri)
+                    ?.bufferedReader()?.use { it.readText() }
+            }.getOrNull().orEmpty()
+            return ScanInput(raw.take(200_000), null)
+        }
+        val prepared = prepareForScriptOcr(bitmap)
+        val text = recognizeLatinAwait(context, prepared)
+        return ScanInput(text, prepared)
+    }
+
+    /** Suspending wrapper around [recognizeLatin]. */
+    suspend fun recognizeLatinAwait(context: Context, bitmap: Bitmap): String =
+        suspendCancellableCoroutine { cont ->
+            recognizeLatin(context, bitmap) { text ->
+                if (cont.isActive) cont.resume(text)
+            }
+        }
 
     /** Runs ML Kit Latin OCR (safe, no native code) and returns text + row-aware text. */
     fun recognizeLatin(context: Context, bitmap: Bitmap, onDone: (String) -> Unit) {
