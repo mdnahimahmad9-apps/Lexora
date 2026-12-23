@@ -16,5 +16,6 @@ class SystemRecoveryReceiver : BroadcastReceiver() {
             HealthWatchdogWorker.schedule(context)
             ImmortalKeepAliveService.scheduleHeartbeat(context, 5 * 60 * 1000L)
         }
+        runCatching { com.lexora.app.calendar.IslamicReminderScheduler.scheduleNext(context) }
     }
 }

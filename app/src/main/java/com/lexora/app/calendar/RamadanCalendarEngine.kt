@@ -1,0 +1,698 @@
+package com.lexora.app.calendar
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import com.lexora.app.security.LexoraHardwareCrypto
+import com.lexora.app.voice.VoiceSlot
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import java.util.concurrent.Executors
+
+data class RamadanDay(
+    val ramadanDay: Int,
+    val isoDate: String,
+    val sehri: String,
+    val iftar: String
+)
+
+data class RamadanTodayInfo(
+    val imported: Boolean,
+    val totalDays: Int,
+    val today: RamadanDay?,
+    val firstDay: RamadanDay?,
+    val lastDay: RamadanDay?,
+    val nextUpcoming: RamadanDay?,
+    val daysUntilStart: Int?,
+    val daysAfterEnd: Int?
+)
+
+data class RamadanNextEvent(
+    val labelBn: String,
+    val labelEn: String,
+    val time: String,
+    val minutesLeft: Long,
+    val isToday: Boolean
+)
+
+data class RamadanOcrReport(
+    val daysFound: Int,
+    val rawPreview: String
+)
+
+/**
+ * Ramadan calendar engine:
+ * - Imports sehri/iftar schedule from photo, PDF, CSV, JSON or plain text.
+ * - Stores everything encrypted on device.
+ * - Answers voice questions about today's sehri/iftar and Ramadan day.
+ */
+object RamadanCalendarEngine {
+
+    private const val PREFS_NAME = "lexora_ramadan_calendar_prefs"
+    private const val KEY_DAYS_ENC = "ramadan_days_enc"
+    private const val KEY_SUMMARY = "ramadan_ocr_summary"
+
+    private val ocrExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "LexoraRamadanOcr").apply { isDaemon = true }
+    }
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val engMonthsEn = arrayOf(
+        "january", "february", "march", "april", "may", "june",
+        "july", "august", "september", "october", "november", "december"
+    )
+    private val engMonthsBn = arrayOf(
+        "জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন",
+        "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"
+    )
+
+    @Volatile
+    private var daysCache: List<RamadanDay>? = null
+
+    fun loadDays(context: Context): List<RamadanDay> {
+        daysCache?.let { return it }
+        val appCtx = context.applicationContext
+        val raw = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_DAYS_ENC, null)
+        if (raw.isNullOrBlank()) {
+            daysCache = emptyList()
+            return emptyList()
+        }
+        val plain = LexoraHardwareCrypto.decrypt(appCtx, raw)
+        if (plain.isBlank()) {
+            daysCache = emptyList()
+            return emptyList()
+        }
+        val list = mutableListOf<RamadanDay>()
+        runCatching {
+            val arr = JSONArray(plain)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val iso = o.optString("date")
+                if (isIsoDate(iso)) {
+                    list.add(
+                        RamadanDay(
+                            ramadanDay = o.optInt("day", 0).coerceIn(0, 30),
+                            isoDate = iso,
+                            sehri = normalizeTimeOrEmpty(o.optString("sehri")),
+                            iftar = normalizeTimeOrEmpty(o.optString("iftar"))
+                        )
+                    )
+                }
+            }
+        }
+        val sorted = normalizeNumbers(list.sortedBy { it.isoDate })
+        daysCache = sorted
+        return sorted
+    }
+
+    fun getCount(context: Context): Int = loadDays(context).size
+
+    fun clearAll(context: Context) {
+        daysCache = emptyList()
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().remove(KEY_DAYS_ENC).remove(KEY_SUMMARY).apply()
+        val f = photoFile(context)
+        if (f.exists()) runCatching { f.writeBytes(ByteArray(f.length().coerceAtMost(4 * 1024 * 1024).toInt())); f.delete() }
+    }
+
+    fun getLastSummary(context: Context): String =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_SUMMARY, "") ?: ""
+
+    /** Adds parsed days to the stored schedule (keeps newest values). */
+    fun saveDays(context: Context, days: List<RamadanDay>): Int {
+        val valid = days.filter { isIsoDate(it.isoDate) && (it.sehri.isNotBlank() || it.iftar.isNotBlank()) }
+        if (valid.isEmpty()) return 0
+        val merged = loadDays(context).associateBy { it.isoDate }.toMutableMap()
+        valid.forEach { merged[it.isoDate] = it }
+        val finalList = normalizeNumbers(merged.values.sortedBy { it.isoDate })
+        val arr = JSONArray()
+        finalList.forEach { d ->
+            arr.put(JSONObject().apply {
+                put("date", d.isoDate)
+                put("day", d.ramadanDay)
+                put("sehri", d.sehri)
+                put("iftar", d.iftar)
+            })
+        }
+        val appCtx = context.applicationContext
+        val enc = LexoraHardwareCrypto.encrypt(appCtx, arr.toString())
+        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(KEY_DAYS_ENC, enc).apply()
+        daysCache = finalList
+        return finalList.size
+    }
+
+    private fun normalizeNumbers(list: List<RamadanDay>): List<RamadanDay> {
+        if (list.isEmpty()) return list
+        val dates = list.mapNotNull { runCatching { LocalDate.parse(it.isoDate) }.getOrNull() }
+        val earliest = dates.minOrNull() ?: return list
+        return list.map { d ->
+            if (d.ramadanDay in 1..30) return@map d
+            val dt = runCatching { LocalDate.parse(d.isoDate) }.getOrNull()
+            val computed = if (dt != null) (ChronoUnit.DAYS.between(earliest, dt).toInt() + 1).coerceIn(1, 30) else 0
+            d.copy(ramadanDay = computed)
+        }
+    }
+
+    fun todayInfo(context: Context, date: LocalDate = LocalDate.now()): RamadanTodayInfo {
+        val days = loadDays(context)
+        if (days.isEmpty()) {
+            return RamadanTodayInfo(false, 0, null, null, null, null, null, null)
+        }
+        val iso = date.toString()
+        val sorted = days.sortedBy { it.isoDate }
+        val first = sorted.firstOrNull()
+        val last = sorted.lastOrNull()
+        val firstDate = first?.let { runCatching { LocalDate.parse(it.isoDate) }.getOrNull() }
+        val lastDate = last?.let { runCatching { LocalDate.parse(it.isoDate) }.getOrNull() }
+        val todayEntry = sorted.firstOrNull { it.isoDate == iso }
+        val untilStart = if (firstDate != null && date.isBefore(firstDate)) {
+            ChronoUnit.DAYS.between(date, firstDate).toInt()
+        } else null
+        val afterEnd = if (lastDate != null && date.isAfter(lastDate)) {
+            ChronoUnit.DAYS.between(lastDate, date).toInt()
+        } else null
+        return RamadanTodayInfo(
+            imported = true,
+            totalDays = sorted.size,
+            today = todayEntry,
+            firstDay = first,
+            lastDay = last,
+            nextUpcoming = sorted.firstOrNull { it.isoDate > iso },
+            daysUntilStart = untilStart,
+            daysAfterEnd = afterEnd
+        )
+    }
+
+    fun nextEvent(context: Context, now: LocalDateTime = LocalDateTime.now()): RamadanNextEvent? {
+        val days = loadDays(context)
+        if (days.isEmpty()) return null
+        val todayIso = now.toLocalDate().toString()
+        for (d in days.sortedBy { it.isoDate }) {
+            if (d.isoDate < todayIso) continue
+            val date = runCatching { LocalDate.parse(d.isoDate) }.getOrNull() ?: continue
+            val isToday = d.isoDate == todayIso
+            val sehriT = parseTimeToLocalTime(d.sehri)
+            val iftarT = parseTimeToLocalTime(d.iftar)
+            if (isToday) {
+                val nowT = now.toLocalTime()
+                if (sehriT != null && nowT.isBefore(sehriT)) {
+                    val mins = ChronoUnit.MINUTES.between(now, LocalDateTime.of(date, sehriT)).coerceAtLeast(0)
+                    return RamadanNextEvent("সেহরি", "Sehri", d.sehri, mins, true)
+                }
+                if (iftarT != null && nowT.isBefore(iftarT)) {
+                    val mins = ChronoUnit.MINUTES.between(now, LocalDateTime.of(date, iftarT)).coerceAtLeast(0)
+                    return RamadanNextEvent("ইফতার", "Iftar", d.iftar, mins, true)
+                }
+            } else {
+                if (sehriT != null) {
+                    val mins = ChronoUnit.MINUTES.between(now, LocalDateTime.of(date, sehriT)).coerceAtLeast(0)
+                    return RamadanNextEvent("সেহরি", "Sehri", d.sehri, mins, false)
+                }
+                if (iftarT != null) {
+                    val mins = ChronoUnit.MINUTES.between(now, LocalDateTime.of(date, iftarT)).coerceAtLeast(0)
+                    return RamadanNextEvent("ইফতার", "Iftar", d.iftar, mins, false)
+                }
+            }
+        }
+        return null
+    }
+
+    // ---------- Voice answers ----------
+
+    fun buildVoiceAnswer(
+        context: Context,
+        slot: VoiceSlot,
+        isBn: Boolean,
+        date: LocalDate = LocalDate.now()
+    ): String {
+        val info = todayInfo(context, date)
+        if (!info.imported) {
+            return if (isBn) {
+                "রমজান ক্যালেন্ডার এখনো ইমপোর্ট করা হয়নি। রমজান ট্যাবে ছবি, পিডিএফ বা ফাইল দিলে সেহরি ও ইফতারের সময় বলবে।"
+            } else {
+                "Ramadan calendar is not imported yet. Add the Ramadan calendar photo, PDF or file in the Ramadan tab."
+            }
+        }
+        val today = info.today
+        if (today != null) {
+            val sehriSpoken = spokenTime(today.sehri, isBn)
+            val iftarSpoken = spokenTime(today.iftar, isBn)
+            return if (isBn) {
+                when (slot) {
+                    VoiceSlot.RAMADAN_SEHRI ->
+                        "আজ রমজানের ${bnNum(today.ramadanDay)} তম দিন। সেহরির শেষ সময় $sehriSpoken।"
+                    VoiceSlot.RAMADAN_IFTAR ->
+                        "আজ রমজানের ${bnNum(today.ramadanDay)} তম দিন। ইফতারের সময় $iftarSpoken।"
+                    else ->
+                        "আজ রমজানের ${bnNum(today.ramadanDay)} তম দিন। সেহরির শেষ সময় $sehriSpoken, এবং ইফতারের সময় $iftarSpoken।"
+                }
+            } else {
+                when (slot) {
+                    VoiceSlot.RAMADAN_SEHRI ->
+                        "Today is Ramadan day ${today.ramadanDay}. Sehri ends at $sehriSpoken."
+                    VoiceSlot.RAMADAN_IFTAR ->
+                        "Today is Ramadan day ${today.ramadanDay}. Iftar is at $iftarSpoken."
+                    else ->
+                        "Today is Ramadan day ${today.ramadanDay}. Sehri ends at $sehriSpoken and iftar is at $iftarSpoken."
+                }
+            }
+        }
+        val first = info.firstDay
+        val start = info.daysUntilStart
+        if (first != null && start != null) {
+            val firstDate = formatDateBn(first.isoDate)
+            val sehriSpoken = spokenTime(first.sehri, isBn)
+            val iftarSpoken = spokenTime(first.iftar, isBn)
+            return if (isBn) {
+                "রমজান শুরু হতে ${bnNum(start)} দিন বাকি। প্রথম রোজা $firstDate। প্রথম সেহরির শেষ সময় $sehriSpoken, প্রথম ইফতার $iftarSpoken।"
+            } else {
+                "Ramadan starts in $start days. First fast is on ${formatDateEn(first.isoDate)}. First sehri ends at $sehriSpoken and first iftar is at $iftarSpoken."
+            }
+        }
+        val last = info.lastDay
+        return if (isBn) {
+            "এই রমজান ক্যালেন্ডারের তারিখগুলো এখন শেষ। আজকের জন্য কোনো সেহরি বা ইফতার সময় নেই।"
+        } else {
+            "This Ramadan calendar schedule is already finished. No sehri or iftar time for today."
+        }
+    }
+
+    // ---------- Import ----------
+
+    fun importRamadanFile(context: Context, rawText: String): Int {
+        val days = parseRamadanText(rawText)
+        if (days.isEmpty()) return 0
+        val count = saveDays(context, days)
+        persistSummary(context, days.size, rawText)
+        return count
+    }
+
+    fun parseRamadanText(rawText: String, fallbackDate: LocalDate = LocalDate.now()): List<RamadanDay> {
+        val normalized = normalizeIndicDigits(rawText).trim()
+        if (normalized.isEmpty()) return emptyList()
+
+        if (normalized.startsWith("[") || normalized.startsWith("{")) {
+            val jsonDays = runCatching {
+                val arr = if (normalized.startsWith("[")) JSONArray(normalized)
+                else JSONObject(normalized).optJSONArray("days") ?: JSONArray()
+                val out = mutableListOf<RamadanDay>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val iso = o.optString("date").ifBlank { o.optString("iso") }.trim()
+                    val sehriRaw = o.optString("sehri").ifBlank { o.optString("seheri") }.ifBlank { o.optString("suhoor") }.trim()
+                    val iftarRaw = o.optString("iftar").ifBlank { o.optString("iftari") }.trim()
+                    if (isIsoDate(iso)) {
+                        val day = o.optInt("day", o.optInt("ramadanDay", 0)).coerceIn(0, 30)
+                        val s = normalizeTimeOrEmpty(sehriRaw)
+                        val f = normalizeTimeOrEmpty(iftarRaw)
+                        if (s.isNotBlank() || f.isNotBlank()) out.add(RamadanDay(day, iso, s, f))
+                    }
+                }
+                out
+            }.getOrDefault(emptyList())
+            if (jsonDays.isNotEmpty()) return normalizeNumbers(jsonDays.sortedBy { it.isoDate })
+        }
+
+        val lower = normalized.lowercase(Locale.ENGLISH)
+        val headerMonth = detectMonthInText(normalized, lower)
+        val headerYear = Regex("\\b(20[2-3][0-9])\\b").find(normalized)?.groupValues?.get(1)?.toIntOrNull()
+
+        val out = LinkedHashMap<String, RamadanDay>()
+        normalized.lines().forEach { rawLine ->
+            val line = rawLine.replace(',', ' ').replace('|', ' ').replace('\t', ' ').replace('،', ' ').replace(Regex("\\s+"), " ").trim()
+            if (line.isBlank()) return@forEach
+            val lineLower = line.lowercase(Locale.ENGLISH)
+            val times = extractTimes(line)
+            if (times.size < 2) return@forEach
+            val sehri = times[0]
+            val iftar = times[1]
+            val dateIso = extractDateIso(line, lineLower, headerMonth, headerYear, fallbackDate) ?: return@forEach
+            val existing = out[dateIso]
+            if (existing == null) {
+                out[dateIso] = RamadanDay(0, dateIso, sehri, iftar)
+            }
+        }
+        return normalizeNumbers(out.values.sortedBy { it.isoDate })
+    }
+
+    private fun detectMonthInText(text: String, lower: String): Int? {
+        engMonthsEn.forEachIndexed { idx, m ->
+            if (lower.contains(m)) return idx + 1
+            if (lower.contains(m.take(3))) return idx + 1
+        }
+        engMonthsBn.forEachIndexed { idx, m ->
+            if (text.contains(m)) return idx + 1
+        }
+        return null
+    }
+
+    private fun extractDateIso(
+        line: String,
+        lineLower: String,
+        headerMonth: Int?,
+        headerYear: Int?,
+        fallbackDate: LocalDate
+    ): String? {
+        // 1) ISO date: 2026-12-18
+        Regex("\\b(20\\d{2})-(\\d{1,2})-(\\d{1,2})\\b").find(line)?.let { m ->
+            val y = m.groupValues[1].toIntOrNull()
+            val mo = m.groupValues[2].toIntOrNull()
+            val d = m.groupValues[3].toIntOrNull()
+            if (y != null && mo != null && d != null) {
+                return runCatching { LocalDate.of(y, mo, d).toString() }.getOrNull()
+            }
+        }
+        // 2) English: 18 December 2026 / December 18, 2026
+        Regex("\\b(\\d{1,2})\\s+([A-Za-z]{3,9})\\.?(?:\\s*,?\\s*(20\\d{2}))?").findAll(line).forEach { m ->
+            val day = m.groupValues[1].toIntOrNull() ?: return@forEach
+            val month = monthFromEnglish(m.groupValues[2]) ?: return@forEach
+            if (day !in 1..31) return@forEach
+            val y = m.groupValues[3].toIntOrNull() ?: headerYear ?: fallbackDate.year
+            runCatching { LocalDate.of(y, month, day).toString() }.getOrNull()?.let { return it }
+        }
+        Regex("\\b([A-Za-z]{3,9})\\.?\\s+(\\d{1,2})(?:\\s*,?\\s*(20\\d{2}))?").findAll(line).forEach { m ->
+            val month = monthFromEnglish(m.groupValues[1]) ?: return@forEach
+            val day = m.groupValues[2].toIntOrNull() ?: return@forEach
+            if (day !in 1..31) return@forEach
+            val y = m.groupValues[3].toIntOrNull() ?: headerYear ?: fallbackDate.year
+            runCatching { LocalDate.of(y, month, day).toString() }.getOrNull()?.let { return it }
+        }
+        // 3) Bangla: ১৮ ডিসেম্বর / ডিসেম্বর ১৮
+        engMonthsBn.forEachIndexed { idx, bnMonth ->
+            if (line.contains(bnMonth)) {
+                val month = idx + 1
+                val after = line.substringAfter(bnMonth).trim()
+                val before = line.substringBefore(bnMonth).trim()
+                val dayAfter = Regex("^(\\d{1,2})").find(after)?.groupValues?.get(1)?.toIntOrNull()
+                val beforeNums = Regex("(\\d{1,2})").findAll(before).mapNotNull { it.value.toIntOrNull() }.toList()
+                val dayBefore = beforeNums.lastOrNull { it in 1..31 }
+                val day = dayAfter ?: dayBefore
+                if (day != null) {
+                    val yMatch = Regex("\\b(20\\d{2})\\b").find(line)?.groupValues?.get(1)?.toIntOrNull()
+                    val y = yMatch ?: headerYear ?: fallbackDate.year
+                    runCatching { LocalDate.of(y, month, day).toString() }.getOrNull()?.let { return it }
+                }
+            }
+        }
+        // 4) Header month + leading day number in the row (grid/table style)
+        val month = headerMonth ?: return null
+        val firstTimePos = findFirstTimeIndex(line)
+        val head = if (firstTimePos > 0) line.substring(0, firstTimePos) else line
+        val nums = Regex("\\b\\d{1,2}\\b").findAll(head).mapNotNull { it.value.toIntOrNull() }.toList()
+        if (nums.isEmpty()) return null
+        val monthLen = runCatching { YearMonth.of(fallbackDate.year, month).lengthOfMonth() }.getOrDefault(31)
+        val candidates = nums.filter { it in 1..monthLen }
+        if (candidates.isEmpty()) return null
+        val day = if (nums.size >= 2) candidates.last() else candidates.first()
+        var y = headerYear ?: fallbackDate.year
+        if (headerYear == null && month < fallbackDate.monthValue - 1) y += 1
+        return runCatching { LocalDate.of(y, month, day).toString() }.getOrNull()
+    }
+
+    private fun monthFromEnglish(name: String): Int? {
+        val n = name.lowercase(Locale.ENGLISH).trim('.')
+        engMonthsEn.forEachIndexed { idx, full ->
+            if (n == full || (n.length >= 3 && full.startsWith(n))) return idx + 1
+        }
+        return null
+    }
+
+    private fun extractTimes(line: String): List<String> {
+        val out = mutableListOf<String>()
+        Regex("(\\d{1,2})([:.])(\\d{2})\\s*([AaPp])?[Mm]?").findAll(line).forEach { m ->
+            val sep = m.groupValues[2]
+            val suffix = m.groupValues[4]
+            if (sep == "." && suffix.isBlank()) return@forEach
+            val h = m.groupValues[1].toIntOrNull() ?: return@forEach
+            val min = m.groupValues[3].toIntOrNull() ?: return@forEach
+            if (min !in 0..59) return@forEach
+            var hour = h
+            if (suffix.isNotBlank()) {
+                if (h !in 1..12) return@forEach
+                val isPm = suffix.equals("p", ignoreCase = true)
+                hour = when {
+                    isPm && h < 12 -> h + 12
+                    !isPm && h == 12 -> 0
+                    else -> h
+                }
+            } else if (h !in 0..23) {
+                return@forEach
+            }
+            out.add(String.format(Locale.US, "%02d:%02d", hour, min))
+        }
+        return out
+    }
+
+    private fun findFirstTimeIndex(line: String): Int {
+        val m = Regex("(\\d{1,2})([:.])(\\d{2})\\s*([AaPp])?[Mm]?").find(line) ?: return -1
+        return m.range.first
+    }
+
+    // ---------- Photo / PDF import ----------
+
+    private fun photoFile(context: Context): File {
+        val dir = File(context.applicationContext.filesDir, "ramadan_vault").apply { mkdirs() }
+        return File(dir, "ramadan_ref.enc")
+    }
+
+    fun hasSavedPhoto(context: Context): Boolean = photoFile(context).exists()
+
+    fun loadPhoto(context: Context, sampleSize: Int = 2): Bitmap? {
+        val f = photoFile(context)
+        if (!f.exists()) return null
+        val blob = runCatching { f.readBytes() }.getOrNull() ?: return null
+        val plain = LexoraHardwareCrypto.decryptBytes(context.applicationContext, blob) ?: return null
+        return try {
+            val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize.coerceAtLeast(1) }
+            BitmapFactory.decodeByteArray(plain, 0, plain.size, opts)
+        } finally {
+            LexoraHardwareCrypto.zeroize(plain)
+        }
+    }
+
+    fun saveAndScanRamadanPhoto(
+        context: Context,
+        bitmap: Bitmap,
+        onComplete: (RamadanOcrReport) -> Unit
+    ) {
+        val appCtx = context.applicationContext
+        ocrExecutor.execute {
+            val safe = runCatching { CalendarOcrUtils.downscale(bitmap, CalendarOcrUtils.MAX_OCR_DIM) }.getOrDefault(bitmap)
+            savePhoto(appCtx, safe)
+            CalendarOcrUtils.recognizeLatin(appCtx, safe) { mlText ->
+                ocrExecutor.execute {
+                    finishOcr(appCtx, safe, mlText, onComplete)
+                }
+            }
+        }
+    }
+
+    private fun finishOcr(
+        appCtx: Context,
+        safe: Bitmap,
+        mlText: String,
+        onComplete: (RamadanOcrReport) -> Unit
+    ) {
+        var text = mlText
+        var days = runCatching { parseRamadanText(text) }.getOrDefault(emptyList())
+        if (days.size < 10) {
+            val tess = runCatching { TripleCalendarEngine.runTesseractBanglaArabicOcr(appCtx, safe) }.getOrDefault("")
+            if (tess.isNotBlank()) {
+                val merged = (text + "\n" + tess).trim()
+                val days2 = runCatching { parseRamadanText(merged) }.getOrDefault(emptyList())
+                if (days2.size >= days.size) {
+                    text = merged
+                    days = days2
+                }
+            }
+        }
+        if (days.isNotEmpty()) saveDays(appCtx, days)
+        persistSummary(appCtx, days.size, text)
+        val report = RamadanOcrReport(days.size, text.lines().take(4).joinToString(" | ").take(140))
+        mainHandler.post { onComplete(report) }
+    }
+
+    private fun savePhoto(appCtx: Context, bitmap: Bitmap) {
+        runCatching {
+            val baos = ByteArrayOutputStream(256 * 1024)
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 86, baos)
+            val raw = baos.toByteArray()
+            baos.reset()
+            try {
+                val enc = LexoraHardwareCrypto.encryptBytes(appCtx, raw)
+                if (enc != null) photoFile(appCtx).writeBytes(enc)
+            } finally {
+                LexoraHardwareCrypto.zeroize(raw)
+            }
+        }
+    }
+
+    fun importRamadanPdf(context: Context, uri: Uri, onComplete: (RamadanOcrReport) -> Unit) {
+        val appCtx = context.applicationContext
+        ocrExecutor.execute {
+            val allText = StringBuilder()
+            var firstPage: Bitmap? = null
+            runCatching {
+                context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                    val renderer = PdfRenderer(pfd)
+                    try {
+                        val pageCount = minOf(renderer.pageCount, 3)
+                        for (i in 0 until pageCount) {
+                            val page = renderer.openPage(i)
+                            val scale = 2
+                            val w = (page.width * scale).coerceAtLeast(1)
+                            val h = (page.height * scale).coerceAtLeast(1)
+                            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            bmp.eraseColor(Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            page.close()
+                            val safe = CalendarOcrUtils.downscale(bmp, CalendarOcrUtils.MAX_OCR_DIM)
+                            if (i == 0) firstPage = safe
+                            val t = runCatching { TripleCalendarEngine.runTesseractBanglaArabicOcr(appCtx, safe) }.getOrDefault("")
+                            if (t.isNotBlank()) allText.appendLine(t)
+                            if (firstPage !== safe) runCatching { bmp.recycle() }
+                        }
+                    } finally {
+                        runCatching { renderer.close() }
+                    }
+                }
+            }
+            val first = firstPage
+            if (first != null) {
+                savePhoto(appCtx, first)
+                CalendarOcrUtils.recognizeLatin(appCtx, first) { mlText ->
+                    ocrExecutor.execute {
+                        val combined = (allText.toString() + "\n" + mlText).trim()
+                        if (combined.isBlank()) {
+                            persistSummary(appCtx, 0, "")
+                            val report = RamadanOcrReport(0, "PDF read, but no text found")
+                            mainHandler.post { onComplete(report) }
+                        } else {
+                            finishOcr(appCtx, first, combined, onComplete)
+                        }
+                    }
+                }
+            } else {
+                val combined = allText.toString().trim()
+                val days = runCatching { parseRamadanText(combined) }.getOrDefault(emptyList())
+                if (days.isNotEmpty()) saveDays(appCtx, days)
+                persistSummary(appCtx, days.size, combined)
+                val report = RamadanOcrReport(days.size, combined.take(140))
+                mainHandler.post { onComplete(report) }
+            }
+        }
+    }
+
+    private fun persistSummary(appCtx: Context, count: Int, rawText: String) {
+        val first = if (count > 0) "রমজান ক্যালেন্ডার থেকে $count দিনের সেহরি ও ইফতার সেভ হয়েছে" else "ফাইল পড়া হয়েছে, তবে সেহরি/ইফতার পাওয়া যায়নি"
+        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(KEY_SUMMARY, first).apply()
+    }
+
+    // ---------- Helpers ----------
+
+    fun isIsoDate(s: String): Boolean = s.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))
+
+    fun normalizeIndicDigits(input: String): String {
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            when (ch) {
+                in '\u09E6'..'\u09EF' -> sb.append(('0'.code + (ch.code - '\u09E6'.code)).toChar())
+                in '\u0660'..'\u0669' -> sb.append(('0'.code + (ch.code - '\u0660'.code)).toChar())
+                in '\u06F0'..'\u06F9' -> sb.append(('0'.code + (ch.code - '\u06F0'.code)).toChar())
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    fun normalizeTimeOrEmpty(raw: String): String {
+        val s = normalizeIndicDigits(raw).trim()
+        if (s.isEmpty()) return ""
+        val times = extractTimes(s)
+        return times.firstOrNull() ?: ""
+    }
+
+    fun parseTimeToLocalTime(hhmm: String): LocalTime? {
+        if (hhmm.isBlank()) return null
+        val norm = normalizeTimeOrEmpty(hhmm)
+        if (norm.isBlank()) return null
+        val parts = norm.split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: return null
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: return null
+        return runCatching { LocalTime.of(h, m) }.getOrNull()
+    }
+
+    fun formatTime12h(hhmm: String): String {
+        val t = parseTimeToLocalTime(hhmm) ?: return hhmm
+        val h24 = t.hour
+        val h12 = when {
+            h24 == 0 -> 12
+            h24 > 12 -> h24 - 12
+            else -> h24
+        }
+        val suffix = if (h24 < 12) "AM" else "PM"
+        return String.format(Locale.US, "%d:%02d %s", h12, t.minute, suffix)
+    }
+
+    fun spokenTime(hhmm: String, isBn: Boolean): String {
+        val t = parseTimeToLocalTime(hhmm) ?: return hhmm
+        if (!isBn) return formatTime12h(hhmm)
+        val h24 = t.hour
+        val period = when {
+            h24 < 4 -> "রাত"
+            h24 < 6 -> "ভোর"
+            h24 < 12 -> "সকাল"
+            h24 < 16 -> "দুপুর"
+            h24 < 18 -> "বিকাল"
+            h24 < 20 -> "সন্ধ্যা"
+            else -> "রাত"
+        }
+        val h12 = when {
+            h24 == 0 -> 12
+            h24 > 12 -> h24 - 12
+            else -> h24
+        }
+        val minPart = if (t.minute == 0) "" else " ${bnNum(t.minute)} মিনিট"
+        return "$period ${bnNum(h12)}টা$minPart"
+    }
+
+    fun formatDateBn(iso: String): String {
+        val d = runCatching { LocalDate.parse(iso) }.getOrNull() ?: return iso
+        return "${bnNum(d.dayOfMonth)} ${engMonthsBn[d.monthValue - 1]} ${bnNum(d.year)}"
+    }
+
+    fun formatDateEn(iso: String): String {
+        val d = runCatching { LocalDate.parse(iso) }.getOrNull() ?: return iso
+        val months = arrayOf(
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+        )
+        return "${d.dayOfMonth} ${months[d.monthValue - 1]} ${d.year}"
+    }
+
+    fun bnNum(n: Int): String {
+        val s = n.toString()
+        val sb = StringBuilder(s.length)
+        for (ch in s) {
+            sb.append(if (ch in '0'..'9') ('\u09E6' + (ch.code - '0'.code)) else ch)
+        }
+        return sb.toString()
+    }
+}

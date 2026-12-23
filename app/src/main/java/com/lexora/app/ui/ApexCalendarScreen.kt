@@ -60,7 +60,8 @@ fun ApexCalendarScreen(
     palette: LexoraPalette,
     isBn: Boolean,
     tts: TextToSpeech?,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenFullCalendar: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -309,6 +310,14 @@ fun ApexCalendarScreen(
                     fontSize = 13.sp
                 )
             }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                tr(isBn, "পূর্ণ ক্যালেন্ডার", "Full calendar"),
+                color = palette.primary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                modifier = Modifier.clickable { onOpenFullCalendar() }
+            )
             Spacer(Modifier.width(10.dp))
             if (scanRows.isNotEmpty()) {
                 Text(

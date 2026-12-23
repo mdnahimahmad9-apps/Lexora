@@ -236,6 +236,43 @@ object ApexCalendarEngine {
         }
     }
 
+    /** Reads a row only when the user already verified it. Used by the Apex verified layer. */
+    fun verified(context: Context, date: Date = Date()): DayInfo? {
+        val iso = isoOf(date)
+        val row = runCatching { readCached(context, iso) }.getOrNull() ?: return null
+        return row.takeIf { it.source == SOURCE_VERIFIED }
+    }
+
+    /** Hijri day, month index (1..12) and year for one date, computed on device. */
+    fun hijriParts(date: Date): Triple<Int, Int, Int> {
+        val cal = IslamicCalendar(TimeZone.getTimeZone("Asia/Dhaka"), ULocale("en_US@calendar=islamic-umalqura"))
+        cal.time = date
+        return Triple(
+            cal.get(Calendar.DAY_OF_MONTH),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.EXTENDED_YEAR)
+        )
+    }
+
+    /** Length of the Hijri month that holds this date (29 or 30). */
+    fun hijriMonthLength(date: Date): Int {
+        val cal = IslamicCalendar(TimeZone.getTimeZone("Asia/Dhaka"), ULocale("en_US@calendar=islamic-umalqura"))
+        cal.time = date
+        return cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
+
+    /** Bangla day, month index (1..12) and year for one date. */
+    fun banglaParts(date: Date): Triple<Int, Int, Int> {
+        val cal = java.util.Calendar.getInstance()
+        cal.time = date
+        val (d, m0, y) = banglaDate(
+            cal.get(java.util.Calendar.YEAR),
+            cal.get(java.util.Calendar.MONTH) + 1,
+            cal.get(java.util.Calendar.DAY_OF_MONTH)
+        )
+        return Triple(d, m0 + 1, y)
+    }
+
     fun monthDays(year: Int, month: Int): List<DayInfo> {
         val cal = java.util.GregorianCalendar(year, month, 1)
         val days = mutableListOf<DayInfo>()

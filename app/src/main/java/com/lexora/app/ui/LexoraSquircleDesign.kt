@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Schedule
@@ -73,7 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Lexora Prism system tabs (10 systems, Books/Knowledge removed, Ramadan calendar added).
+ * Lexora Prism system tabs (11 systems: Apex calendar, Ramadan and Knowledge included).
  */
 enum class LexoraSystemTab(
     val titleEn: String,
@@ -87,7 +88,8 @@ enum class LexoraSystemTab(
     VOICE("Voice", "ভয়েস", Icons.Rounded.RecordVoiceOver, Color(0xFFFF3D8B), Color(0xFFB14BFF), true),
     AUDIO_DSP("Studio", "স্টুডিও", Icons.Rounded.Equalizer, Color(0xFF14D6B0), Color(0xFF0EA5E9), false),
     BRAIN("Mind", "মাইন্ড", Icons.Rounded.AutoAwesome, Color(0xFF7C6BFF), Color(0xFF38BDF8), true),
-    CALENDAR("Plan", "প্ল্যান", Icons.Rounded.CalendarMonth, Color(0xFF2DD4BF), Color(0xFF3B82F6), true),
+    CALENDAR("Calendar", "ক্যালেন্ডার", Icons.Rounded.CalendarMonth, Color(0xFF2DD4BF), Color(0xFF3B82F6), true),
+    RAMADAN("Ramadan", "রামাদান", Icons.Rounded.NightsStay, Color(0xFF8B5CF6), Color(0xFF1E3A8A), false),
     KNOWLEDGE("Knowledge", "জ্ঞান", Icons.Rounded.MenuBook, Color(0xFF34D399), Color(0xFF0F766E), false),
     FINANCE("Ledger", "টাকা", Icons.Rounded.AccountBalanceWallet, Color(0xFF4ADE80), Color(0xFF0D9488), false),
     FOCUS("Flow", "ফ্লো", Icons.Rounded.Schedule, Color(0xFFFFB020), Color(0xFFFF6A00), true),

@@ -107,6 +107,8 @@ import com.lexora.app.ui.LexoraPalette
 import com.lexora.app.ui.LexoraSystemTab
 import com.lexora.app.ui.AuroraMeshBackground
 import com.lexora.app.ui.ApexCalendarScreen
+import com.lexora.app.ui.CalendarVoiceHubScreen
+import com.lexora.app.ui.RamadanCalendarScreen
 import com.lexora.app.ui.KnowledgeScreen
 import com.lexora.app.ui.CognitiveBrainScreen
 import com.lexora.app.ui.CoreSystemTabScreen
@@ -365,7 +367,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                             SubPage.HARDWARE_SENSOR_LAB -> HardwareSensorLabSubScreen(prefs, palette, isBn, popSubPage)
                                             SubPage.TTS_VOICES_BROWSER -> TtsVoicesBrowserSubScreen(prefs, palette, isBn, previewTts, popSubPage)
                                             SubPage.ANALYTICS_HISTORY -> AnalyticsHistorySubScreen(prefs, palette, isBn, popSubPage)
-                                            SubPage.CALENDAR_VOICE -> currentTab = LexoraSystemTab.CALENDAR
+                                            SubPage.CALENDAR_VOICE -> CalendarVoiceHubScreen(prefs, palette, isBn, previewTts, popSubPage)
                                             SubPage.SMART_DEVICE_CENTER -> SmartDeviceCenterSubScreen(palette, isBn, popSubPage)
                                             SubPage.THEME_BIOMETRIC -> ThemeAndBiometricSubScreen(
                                                 prefs = prefs,
@@ -566,7 +568,11 @@ private fun TenSystemTabHost(
                     tts = previewTts
                 )
                 LexoraSystemTab.BRAIN -> CognitiveBrainScreen(prefs, palette, isBn, previewTts)
-                LexoraSystemTab.CALENDAR -> ApexCalendarScreen(prefs, palette, isBn, previewTts, onReturnCore)
+                LexoraSystemTab.CALENDAR -> ApexCalendarScreen(
+                    prefs, palette, isBn, previewTts, onReturnCore,
+                    onOpenFullCalendar = { onOpenSubPage(SubPage.CALENDAR_VOICE) }
+                )
+                LexoraSystemTab.RAMADAN -> RamadanCalendarScreen(prefs, palette, isBn, previewTts, onReturnCore)
                 LexoraSystemTab.KNOWLEDGE -> KnowledgeScreen(prefs, palette, isBn, previewTts, onReturnCore)
                 LexoraSystemTab.FINANCE -> FinanceAndOtpSubScreen(prefs, palette, isBn, onReturnCore)
                 LexoraSystemTab.FOCUS -> PomodoroRoutinesSubScreen(prefs, palette, isBn, onReturnCore)
