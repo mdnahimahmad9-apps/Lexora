@@ -21,6 +21,10 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
+        - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          lfs: true
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6
