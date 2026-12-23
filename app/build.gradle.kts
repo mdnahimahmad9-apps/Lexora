@@ -234,6 +234,30 @@ val prepareOfflineAiModels by tasks.registering {
             minBytes = 5_000_000L
         )
 
+        // Arabic neural TTS (Piper VITS, Jordanian Arabic). Its own guarded
+        // block, so adding it never re-downloads the other assets.
+        val arOut = File(assetsRoot, "tts_ar")
+        if (!File(arOut, "model.onnx").exists() || !File(arOut, "tokens.txt").exists()) {
+            val arArc = File(tmpRoot, "vits-piper-ar_JO-kareem-low.tar.bz2")
+            val arExt = File(tmpRoot, "ext_tts_ar")
+            downloadFileSafe(
+                "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ar_JO-kareem-low.tar.bz2",
+                arArc,
+                minBytes = 5_000_000L
+            )
+            extractTarBz2(arArc, arExt)
+            arOut.deleteRecursively()
+            arOut.mkdirs()
+            arExt.walkTopDown().first { it.isFile && it.name.endsWith(".onnx") }
+                .copyTo(File(arOut, "model.onnx"), overwrite = true)
+            arExt.walkTopDown().first { it.isFile && it.name == "tokens.txt" }
+                .copyTo(File(arOut, "tokens.txt"), overwrite = true)
+            arExt.walkTopDown().firstOrNull { it.isDirectory && it.name == "espeak-ng-data" }
+                ?.copyRecursively(File(arOut, "espeak-ng-data"), overwrite = true)
+            arArc.delete()
+            arExt.deleteRecursively()
+        }
+
         if (marker.exists() &&
             sherpaAarFile.exists() &&
             File(assetsRoot, "tessdata/ben.traineddata").exists() &&

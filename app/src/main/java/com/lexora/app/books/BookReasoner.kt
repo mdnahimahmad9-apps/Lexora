@@ -33,8 +33,14 @@ object BookReasoner {
                     lang.code
                 )
             }
-            val cleaned = cleanQuestion(question)
-            val hits = HybridSearch.search(context, cleaned.ifBlank { question }, 5)
+            // Tier-2 only: the optional on-device planner may split a compound
+            // question. It never writes facts - retrieval stays verbatim.
+            val planned = com.lexora.app.ai.LiteRtLmRouter.planQuery(context, question)
+                .firstOrNull()
+                .orEmpty()
+                .ifBlank { question }
+            val cleaned = cleanQuestion(planned)
+            val hits = HybridSearch.search(context, cleaned.ifBlank { planned }, 5)
             if (hits.isEmpty()) {
                 return@withContext BookAnswer(
                     if (lang == SpeechLang.ENGLISH) "I could not find anything about that in your books. Try asking with different words."

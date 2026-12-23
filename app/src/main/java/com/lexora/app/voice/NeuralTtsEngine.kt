@@ -6,61 +6,81 @@ import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import java.io.File
+import java.util.Collections
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
+/**
+ * App-internal offline neural voices (sherpa-onnx VITS).
+ *
+ * Bangla, English and Arabic each get their own model directory and their own
+ * lazily-created engine, so a language that the phone's own TTS cannot speak
+ * still plays with a full neural voice. Nothing leaves the device.
+ */
 object NeuralTtsEngine {
 
-    private val bnLock = Any()
-    private val enLock = Any()
+    const val BN = "bn"
+    const val EN = "en"
+    const val AR = "ar"
+
+    private val createLock = Any()
+
+    private val engines = ConcurrentHashMap<String, OfflineTts>()
+
+    private val failed: MutableSet<String> =
+        Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+
     private val warmupExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "LexoraNeuralTtsWarmup").apply { isDaemon = true }
     }
 
-    @Volatile
-    private var banglaTts: OfflineTts? = null
-
-    @Volatile
-    private var englishTts: OfflineTts? = null
-
-    @Volatile
-    private var bnInitFailed = false
-
-    @Volatile
-    private var enInitFailed = false
+    private fun normalize(lang: String): String =
+        lang.trim().lowercase(Locale.ENGLISH).take(2).let { code ->
+            when {
+                code == BN || code == AR || code == EN -> code
+                else -> EN
+            }
+        }
 
     fun warmupAsync(context: Context) {
         val appCtx = context.applicationContext
         warmupExecutor.execute {
-            runCatching { getOrCreateBanglaTts(appCtx) }
-            runCatching { getOrCreateEnglishTts(appCtx) }
+            runCatching { getOrCreate(appCtx, BN) }
+            runCatching { getOrCreate(appCtx, EN) }
+            runCatching { getOrCreate(appCtx, AR) }
         }
     }
 
-    fun isAvailable(isBangla: Boolean): Boolean =
-        if (isBangla) banglaTts != null || !bnInitFailed else englishTts != null || !enInitFailed
+    /** True while a neural voice for this language can still be loaded. */
+    fun isAvailable(lang: String): Boolean {
+        val key = normalize(lang)
+        return engines.containsKey(key) || !failed.contains(key)
+    }
+
+    fun isAvailable(isBangla: Boolean): Boolean = isAvailable(if (isBangla) BN else EN)
 
     fun synthesizeToMonoShorts(
         context: Context,
         text: String,
         isBangla: Boolean,
         speed: Float = 1.0f
+    ): Pair<Int, ShortArray>? =
+        synthesizeToMonoShorts(context, text, if (isBangla) BN else EN, speed)
+
+    /** Speaks [text] with the neural voice of [lang]. Null when unavailable. */
+    fun synthesizeToMonoShorts(
+        context: Context,
+        text: String,
+        lang: String,
+        speed: Float = 1.0f
     ): Pair<Int, ShortArray>? {
         val clean = text.trim()
         if (clean.isEmpty()) return null
         val appCtx = context.applicationContext
         val safeSpeed = speed.coerceIn(0.6f, 2.0f)
-
-        return if (isBangla) {
-            synchronized(bnLock) {
-                val engine = getOrCreateBanglaTts(appCtx) ?: return@synchronized null
-                generateShorts(engine, clean, safeSpeed)
-            }
-        } else {
-            synchronized(enLock) {
-                val engine = getOrCreateEnglishTts(appCtx) ?: return@synchronized null
-                generateShorts(engine, clean, safeSpeed)
-            }
-        }
+        val engine = getOrCreate(appCtx, normalize(lang)) ?: return null
+        return synchronized(engine) { generateShorts(engine, clean, safeSpeed) }
     }
 
     private fun generateShorts(engine: OfflineTts, text: String, speed: Float): Pair<Int, ShortArray>? {
@@ -79,36 +99,34 @@ object NeuralTtsEngine {
         }.getOrNull()
     }
 
-    private fun getOrCreateBanglaTts(context: Context): OfflineTts? {
-        banglaTts?.let { return it }
-        if (bnInitFailed) return null
-        return synchronized(bnLock) {
-            banglaTts?.let { return@synchronized it }
-            val ready = SherpaAssetModelManager.ensureBanglaTtsReady(context)
-            if (!ready) {
-                bnInitFailed = true
-                return@synchronized null
-            }
-            val dir = SherpaAssetModelManager.getBanglaTtsDir(context)
-            buildVitsEngine(dir).also {
-                if (it == null) bnInitFailed = true else banglaTts = it
-            }
-        }
+    private fun modelDir(context: Context, lang: String): File? = when (lang) {
+        BN -> SherpaAssetModelManager.getBanglaTtsDir(context)
+        EN -> SherpaAssetModelManager.getEnglishTtsDir(context)
+        AR -> SherpaAssetModelManager.getArabicTtsDir(context)
+        else -> null
     }
 
-    private fun getOrCreateEnglishTts(context: Context): OfflineTts? {
-        englishTts?.let { return it }
-        if (enInitFailed) return null
-        return synchronized(enLock) {
-            englishTts?.let { return@synchronized it }
-            val ready = SherpaAssetModelManager.ensureEnglishTtsReady(context)
-            if (!ready) {
-                enInitFailed = true
-                return@synchronized null
-            }
-            val dir = SherpaAssetModelManager.getEnglishTtsDir(context)
-            buildVitsEngine(dir).also {
-                if (it == null) enInitFailed = true else englishTts = it
+    private fun ensureReady(context: Context, lang: String): Boolean = when (lang) {
+        BN -> SherpaAssetModelManager.ensureBanglaTtsReady(context)
+        EN -> SherpaAssetModelManager.ensureEnglishTtsReady(context)
+        AR -> SherpaAssetModelManager.ensureArabicTtsReady(context)
+        else -> false
+    }
+
+    private fun getOrCreate(context: Context, lang: String): OfflineTts? {
+        engines[lang]?.let { return it }
+        if (failed.contains(lang)) return null
+        return synchronized(createLock) {
+            engines[lang]?.let { return@synchronized it }
+            if (failed.contains(lang)) return@synchronized null
+            val dir = modelDir(context, lang)
+            val engine = if (dir != null && ensureReady(context, lang)) buildVitsEngine(dir) else null
+            if (engine == null) {
+                failed.add(lang)
+                null
+            } else {
+                engines[lang] = engine
+                engine
             }
         }
     }
@@ -142,13 +160,9 @@ object NeuralTtsEngine {
     }.getOrNull()
 
     fun releaseAll() {
-        synchronized(bnLock) {
-            runCatching { banglaTts?.release() }
-            banglaTts = null
-        }
-        synchronized(enLock) {
-            runCatching { englishTts?.release() }
-            englishTts = null
+        synchronized(createLock) {
+            engines.values.forEach { engine -> runCatching { engine.release() } }
+            engines.clear()
         }
     }
 }

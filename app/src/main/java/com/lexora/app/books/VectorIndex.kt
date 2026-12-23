@@ -1,6 +1,7 @@
 package com.lexora.app.books
 
 import android.content.Context
+import com.lexora.app.device.DeviceCapabilityManager
 
 /**
  * ObjectBox vector database (HNSW) for the book library.
@@ -23,7 +24,10 @@ object VectorIndex {
 
     /** Adds HNSW vectors for the given chunks: (chunkId, bookId, text). */
     fun indexChunks(context: Context, entries: List<Triple<Long, Long, String>>) {
+        // The MiniLM transformer is a Tier-2 engine; Tier-1 devices use the
+        // static Model2Vec space in SQLite and must never pay for it.
         if (entries.isEmpty() || !NeuralEmbedder.ready) return
+        if (!DeviceCapabilityManager.isTier2(context)) return
         val ids = LongArray(entries.size) { entries[it].first }
         val books = LongArray(entries.size) { entries[it].second }
         val vectors = arrayOfNulls<FloatArray>(entries.size)

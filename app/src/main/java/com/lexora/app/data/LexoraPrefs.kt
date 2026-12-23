@@ -167,6 +167,11 @@ class LexoraPrefs(context: Context) {
         get() = sp.getBoolean("master_switch", true)
         set(v) = sp.edit().putBoolean("master_switch", v).apply()
 
+    /** Tier-2 only: allow the optional on-device LiteRT-LM planner. */
+    var tier2LlmEnabled: Boolean
+        get() = sp.getBoolean("tier2_llm", false)
+        set(v) = sp.edit().putBoolean("tier2_llm", v).apply()
+
     var immortalAnchorEnabled: Boolean
         get() = sp.getBoolean("immortal_anchor", true)
         set(v) = sp.edit().putBoolean("immortal_anchor", v).apply()

@@ -17,8 +17,8 @@ import java.util.Locale
  * 5. From the up-to-3 voices picked in the in-app TTS browser, the voice
  *    that matches the text language is used (male or female, as picked).
  *    If none matches, the phone's own default voice for that language is used.
- * 6. The app-internal offline neural voice is used ONLY for Bangla and ONLY
- *    when the user turns it on in the TTS browser.
+ * 6. The app-internal offline neural voice is used for Bangla and Arabic,
+ *    and only when the user turns it on in the TTS browser.
  */
 object TtsLanguageRouter {
 
@@ -38,11 +38,16 @@ object TtsLanguageRouter {
         }
     }
 
-    /** True when the app-internal offline neural voice must speak this text. */
-    fun useInternalVoice(prefs: LexoraPrefs, lang: String): Boolean =
-        prefs.useInternalNeuralVoice &&
-            lang.equals(BN, ignoreCase = true) &&
-            NeuralTtsEngine.isAvailable(true)
+    /**
+     * True when the app-internal offline neural voice must speak this text.
+     * Bangla and Arabic (the scripts the phone's own voice often lacks) use it
+     * when the user turns it on; English keeps the phone voice.
+     */
+    fun useInternalVoice(prefs: LexoraPrefs, lang: String): Boolean {
+        if (!prefs.useInternalNeuralVoice) return false
+        val internal = lang.equals(BN, ignoreCase = true) || lang.equals(AR, ignoreCase = true)
+        return internal && NeuralTtsEngine.isAvailable(lang)
+    }
 
     /**
      * Returns the picked phone TTS voice for this language, or null when the

@@ -22,6 +22,9 @@ object SherpaAssetModelManager {
     fun getEnglishTtsDir(context: Context): File =
         File(getRootDir(context), "tts_en")
 
+    fun getArabicTtsDir(context: Context): File =
+        File(getRootDir(context), "tts_ar")
+
     fun getKwsDir(context: Context): File =
         File(getRootDir(context), "kws")
 
@@ -71,6 +74,19 @@ object SherpaAssetModelManager {
         val marker = File(dir, ".tts_en_ready_v1")
         if (marker.exists() && File(dir, "model.onnx").exists()) return true
         val ok = copyAssetTree(context.assets, "tts_en", dir)
+        if (ok && File(dir, "model.onnx").exists() && File(dir, "tokens.txt").exists()) {
+            marker.writeText("1")
+            true
+        } else {
+            false
+        }
+    }
+
+    fun ensureArabicTtsReady(context: Context): Boolean = synchronized(initLock) {
+        val dir = getArabicTtsDir(context)
+        val marker = File(dir, ".tts_ar_ready_v1")
+        if (marker.exists() && File(dir, "model.onnx").exists()) return true
+        val ok = copyAssetTree(context.assets, "tts_ar", dir)
         if (ok && File(dir, "model.onnx").exists() && File(dir, "tokens.txt").exists()) {
             marker.writeText("1")
             true

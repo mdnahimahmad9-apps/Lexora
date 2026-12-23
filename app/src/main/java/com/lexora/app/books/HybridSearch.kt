@@ -1,6 +1,7 @@
 package com.lexora.app.books
 
 import android.content.Context
+import com.lexora.app.device.DeviceCapabilityManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
@@ -29,6 +30,9 @@ object HybridSearch {
         withContext(Dispatchers.IO) {
             val q = query.trim()
             if (q.length < 2) return@withContext emptyList()
+            // Map the static table before touching the vector rows so the query
+            // and the stored vectors always share one space.
+            Embedder.ensure(context)
             val store = BookStore.get(context)
 
             // 1) Lexical (FTS5/4)
@@ -36,13 +40,15 @@ object HybridSearch {
             val lexicalRank = HashMap<Long, Int>()
             lexical.forEachIndexed { i, (id, _) -> lexicalRank.putIfAbsent(id, i + 1) }
 
-            // 2) Semantic vectors. The bundled MiniLM model embeds the query
-            //    into the same 384-d space as the ObjectBox HNSW index, so
-            //    paraphrases and other-language questions still match.
-            //    If the model is not ready (or the HNSW rows are missing, e.g.
-            //    a book imported before the model loaded) fall back to the
-            //    hashed vectors in SQLite, and finally to nothing.
-            val neuralQuery = NeuralEmbedder.embed(q)
+            // 2) Semantic vectors. Tier 1 uses the Model2Vec static table
+            //    (256-d, no transformer). Tier 2 may also use the bundled
+            //    MiniLM model through the ObjectBox HNSW index, so paraphrases
+            //    and other-language questions still match. When neither is
+            //    ready the hashed vectors in SQLite keep search alive.
+            val staticQuery = Model2VecEmbedder.embed(q)
+            val neuralQuery = if (DeviceCapabilityManager.isTier2(context)) {
+                NeuralEmbedder.embed(q)
+            } else null
             val hnsw = if (neuralQuery != null) {
                 val rows = runCatching { VectorIndex.search(context, neuralQuery, MAX_CANDIDATES) }
                     .getOrDefault(emptyList())
@@ -53,7 +59,7 @@ object HybridSearch {
                 hnsw.filter { it.second > 0.18f }
             } else {
                 runCatching {
-                    val qVec = HashingEmbedder.embed(q)
+                    val qVec = staticQuery ?: Embedder.embed(context, q)
                     store.allVectors()
                         .map { (id, v) -> id to HashingEmbedder.cosine(qVec, v) }
                         .filter { it.second > 0.04f }

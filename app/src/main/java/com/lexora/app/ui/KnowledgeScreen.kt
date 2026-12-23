@@ -1,7 +1,10 @@
 package com.lexora.app.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.speech.tts.TextToSpeech
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -43,7 +46,10 @@ import com.lexora.app.books.BookImporter
 import com.lexora.app.books.BookReasoner
 import com.lexora.app.books.BookStore
 import com.lexora.app.data.LexoraPrefs
+import com.lexora.app.device.DeviceCapabilityManager
+import com.lexora.app.voice.SherpaVoice
 import com.lexora.app.voice.SpeechLang
+import com.lexora.app.voice.StreamingTts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,6 +88,67 @@ fun KnowledgeScreen(
 
     androidx.compose.runtime.LaunchedEffect(Unit) { reloadBooks() }
 
+    val tier2 = DeviceCapabilityManager.isTier2(context)
+    var listening by remember { mutableStateOf(false) }
+
+    /** Answers a question from the local books and speaks it sentence by sentence. */
+    fun ask(question: String) {
+        if (question.isBlank() || busy) return
+        busy = true
+        answer = null
+        status = tr(isBn, "খোঁজা হচ্ছে...", "Searching...")
+        scope.launch {
+            val lang = if (isBn) SpeechLang.BANGLA else SpeechLang.ENGLISH
+            val res = withContext(Dispatchers.Default) {
+                runCatching { BookReasoner.answer(context, question, lang) }.getOrNull()
+            }
+            busy = false
+            answer = res
+            status = when {
+                res == null -> tr(isBn, "উত্তর পাওয়া যায়নি", "No answer found")
+                res.hits.isEmpty() -> tr(
+                    isBn,
+                    "বইয়ে এই প্রশ্নের কিছু পাওয়া যায়নি",
+                    "Nothing about that in your books"
+                )
+                else -> null
+            }
+            if (res != null && res.hits.isNotEmpty()) {
+                StreamingTts.speak(tts, res.text)
+            }
+        }
+    }
+
+    /** Offline voice question: Silero VAD + Sherpa STT -> book answer -> streaming TTS. */
+    fun startVoice() {
+        if (listening || busy) return
+        listening = true
+        status = tr(isBn, "শুনছি... প্রশ্ন করুন", "Listening... ask your question")
+        SherpaVoice.start(
+            context = context,
+            lang = SherpaVoice.modelLang(if (isBn) "bn" else "en"),
+            onSpeechStart = {},
+            onResult = { text ->
+                listening = false
+                query = text
+                ask(text)
+            },
+            onError = { kind ->
+                listening = false
+                status = when (kind) {
+                    "permission" -> tr(isBn, "মাইকের অনুমতি দিন", "Allow microphone access")
+                    "missing" -> tr(isBn, "ভয়েস মডেল পাওয়া যায়নি", "Voice model is missing")
+                    "empty" -> tr(isBn, "কিছু শোনা যায়নি", "I did not hear anything")
+                    else -> tr(isBn, "ভয়েস চালু করা যায়নি", "Voice input failed")
+                }
+            }
+        )
+    }
+
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoice() else status = tr(isBn, "মাইকের অনুমতি দিন", "Allow microphone access")
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         busy = true
@@ -119,6 +186,42 @@ fun KnowledgeScreen(
             color = palette.textSecondary,
             fontSize = 12.sp
         )
+        Text(
+            tr(
+                isBn,
+                "ডিভাইস: ${if (tier2) "Tier 2" else "Tier 1"} • ${com.lexora.app.books.Embedder.backendName()}",
+                "Device: ${if (tier2) "Tier 2" else "Tier 1"} • ${com.lexora.app.books.Embedder.backendName()}"
+            ),
+            color = palette.textSecondary,
+            fontSize = 11.sp
+        )
+        if (tier2) {
+            Row(
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(palette.glassSurface)
+                    .border(1.dp, palette.glassBorder, RoundedCornerShape(50))
+                    .clickable {
+                        val next = !prefs.tier2LlmEnabled
+                        prefs.tier2LlmEnabled = next
+                        com.lexora.app.ai.LiteRtLmRouter.enabled = next
+                    }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Text(
+                    tr(
+                        isBn,
+                        if (prefs.tier2LlmEnabled) "Tier 2 মডেল: চালু" else "Tier 2 মডেল: বন্ধ",
+                        if (prefs.tier2LlmEnabled) "Tier 2 model: on" else "Tier 2 model: off"
+                    ),
+                    color = palette.textPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
         Spacer(Modifier.height(12.dp))
 
         OutlinedTextField(
@@ -135,33 +238,42 @@ fun KnowledgeScreen(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(palette.primary)
-                    .clickable {
-                        if (query.isBlank() || busy) return@clickable
-                        busy = true
-                        status = tr(isBn, "খোঁজা হচ্ছে...", "Searching...")
-                        scope.launch {
-                            val lang = if (isBn) SpeechLang.BANGLA else SpeechLang.ENGLISH
-                            val res = withContext(Dispatchers.Default) {
-                                runCatching { BookReasoner.answer(context, query, lang) }.getOrNull()
-                            }
-                            busy = false
-                            answer = res
-                            status = when {
-                                res == null -> tr(isBn, "উত্তর পাওয়া যায়নি", "No answer found")
-                                res.hits.isEmpty() -> tr(
-                                    isBn,
-                                    "বইয়ে এই প্রশ্নের কিছু পাওয়া যায়নি",
-                                    "Nothing about that in your books"
-                                )
-                                else -> null
-                            }
-                        }
-                    }
+                    .clickable { ask(query) }
                     .padding(horizontal = 18.dp, vertical = 10.dp)
             ) {
                 Text(
                     tr(isBn, "খুঁজুন", "Search"),
                     color = palette.bgDeep,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (listening) palette.primary else palette.glassSurface)
+                    .border(1.dp, palette.glassBorder, RoundedCornerShape(50))
+                    .clickable {
+                        if (listening) {
+                            SherpaVoice.cancel()
+                            listening = false
+                            status = null
+                            return@clickable
+                        }
+                        val granted = ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) startVoice() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                    .padding(horizontal = 18.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    if (listening) {
+                        tr(isBn, "থামান", "Stop")
+                    } else {
+                        tr(isBn, "\uD83C\uDFA4 প্রশ্ন বলুন", "\uD83C\uDFA4 Ask by voice")
+                    },
+                    color = if (listening) palette.bgDeep else palette.textPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp
                 )
@@ -227,12 +339,7 @@ fun KnowledgeScreen(
                             .clip(RoundedCornerShape(50))
                             .background(palette.primary.copy(alpha = 0.2f))
                             .clickable {
-                                tts?.speak(
-                                    answerText,
-                                    TextToSpeech.QUEUE_FLUSH,
-                                    null,
-                                    "knowledge-answer"
-                                )
+                                StreamingTts.speak(tts, answerText)
                             }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {

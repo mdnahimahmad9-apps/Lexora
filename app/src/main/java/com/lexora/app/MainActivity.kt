@@ -155,6 +155,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         previewTts = TextToSpeech(applicationContext, this)
         StudioChimeEngine.warmupCache()
 
+        // Apex-Edge: lifecycle memory guard + background static-table mapping.
+        com.lexora.app.device.MemoryGuard.install(applicationContext)
+        com.lexora.app.ai.LiteRtLmRouter.enabled = prefs.tier2LlmEnabled
+        Thread {
+            runCatching { com.lexora.app.books.Embedder.ensure(applicationContext) }
+            // Tier-2 devices may also load the neural MiniLM index; Tier 1 never does.
+            if (com.lexora.app.device.DeviceCapabilityManager.isTier2(applicationContext)) {
+                runCatching {
+                    kotlinx.coroutines.runBlocking {
+                        com.lexora.app.books.NeuralEmbedder.initialize(applicationContext)
+                    }
+                }
+                runCatching { com.lexora.app.books.VectorIndex.rebuildIfNeeded(applicationContext) }
+            }
+        }.start()
+
         HealthWatchdogWorker.schedule(applicationContext)
         LexoraWidgetProvider.refreshAll(applicationContext)
         ensureServicesBound()

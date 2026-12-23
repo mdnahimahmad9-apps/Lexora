@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lexora.app.calendar.ApexCalendarEngine
+import com.lexora.app.ai.LiteRtLmRouter
 import com.lexora.app.calendar.CalendarOcrUtils
 import com.lexora.app.data.LexoraPrefs
 import kotlinx.coroutines.Dispatchers
@@ -97,6 +98,22 @@ fun ApexCalendarScreen(
                 while (text.isBlank() && waited < 60) {
                     kotlinx.coroutines.delay(100)
                     waited++
+                }
+                // Tier-2: when the on-device Gemma model is on and present, it
+                // also reads the photo and reports the printed day cells. Its
+                // digits go through the same healing rule and the same
+                // Verify & Edit grid, so nothing is saved unseen.
+                val vision = runCatching {
+                    if (LiteRtLmRouter.isAvailable(context)) {
+                        LiteRtLmRouter.readCalendarImage(context, prepared)
+                    } else null
+                }.getOrNull()
+                if (vision != null) {
+                    text = buildString {
+                        appendLine(text)
+                        appendLine(LiteRtLmRouter.toBanglaDigitRun(vision.banglaDays))
+                        appendLine(LiteRtLmRouter.toArabicDigitRun(vision.hijriDays))
+                    }
                 }
                 parseScannedMonths(text, monthCursor.get(Calendar.YEAR), monthCursor.get(Calendar.MONTH))
             }
@@ -499,12 +516,15 @@ fun parseScannedMonths(text: String, year: Int, monthIndex: Int): List<ScannedRo
     if (bnSeq.isEmpty() && arSeq.isEmpty()) return emptyList()
 
     val days = ApexCalendarEngine.monthDays(year, monthIndex)
+    // ICU4J mathematical self-healing: the printed grid is an ordered run where
+    // every cell is the previous one + 1, and a new month starts when the run
+    // drops back to ১. A misread cell (e.g. ٨ for ٣) therefore repairs itself.
+    val bnHealed = healMonthRun(bnSeq)
+    val arHealed = healMonthRun(arSeq, maxDay = 30)
     val out = mutableListOf<ScannedRow>()
     for ((i, d) in days.withIndex()) {
-        // The nth read number belongs to the nth day of the month; the sequence
-        // itself heals a single misread cell value.
-        val bn = bnSeq.getOrNull(i) ?: d.banglaDay
-        val ar = arSeq.getOrNull(i) ?: d.hijriDay
+        val bn = bnHealed.getOrNull(i) ?: d.banglaDay
+        val ar = arHealed.getOrNull(i) ?: d.hijriDay
         out.add(
             ScannedRow(
                 isoDate = d.isoDate,
@@ -513,6 +533,37 @@ fun parseScannedMonths(text: String, year: Int, monthIndex: Int): List<ScannedRo
                 hijriDay = if (ar == 0) d.hijriDay else ar
             )
         )
+    }
+    return out
+}
+
+/**
+ * Repairs a scanned day run with the `n, n+1` rule and month-transition logic.
+ *
+ *  - a value that is not previous + 1 is replaced by the expected value;
+ *  - a drop back to 1 (or a jump over 30/31) opens a new month, so the counter
+ *    restarts instead of trusting the misread.
+ */
+fun healMonthRun(values: List<Int>, maxDay: Int = 31): List<Int> {
+    if (values.size < 2) return values
+    val out = ArrayList<Int>(values.size)
+    var expected = 1
+    for ((index, raw) in values.withIndex()) {
+        if (index == 0) {
+            expected = if (raw in 1..3) raw else 1
+            out.add(expected)
+            expected += 1
+            continue
+        }
+        val prev = out[index - 1]
+        val value = when {
+            raw == prev + 1 -> raw
+            raw == 1 -> 1
+            raw < prev || raw > maxDay -> 1
+            else -> if (kotlin.math.abs(raw - expected) > 2) expected else raw
+        }
+        out.add(value.coerceIn(1, maxDay))
+        expected = value + 1
     }
     return out
 }

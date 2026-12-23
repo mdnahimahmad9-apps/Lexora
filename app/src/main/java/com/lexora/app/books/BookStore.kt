@@ -104,7 +104,7 @@ class BookStore private constructor(context: Context) :
                 }
                 val chunkId = db.insert("chunks", null, ccv)
                 db.execSQL("INSERT INTO chunks_fts(text, chunk_id) VALUES (?, ?)", arrayOf<Any>(search, chunkId))
-                val vec = HashingEmbedder.embed(chunk.text.take(4000))
+                val vec = Embedder.embed(appContext, chunk.text.take(4000))
                 db.execSQL(
                     "INSERT OR REPLACE INTO chunks_vec(chunk_id, vec) VALUES (?, ?)",
                     arrayOf<Any>(chunkId, HashingEmbedder.toBytes(vec))
@@ -225,7 +225,7 @@ class BookStore private constructor(context: Context) :
                 while (c.moveToNext()) {
                     val id = c.getLong(0)
                     val blob = c.getBlob(1) ?: continue
-                    if (blob.isNotEmpty()) out.add(id to HashingEmbedder.fromBytes(blob))
+                    if (blob.isNotEmpty()) out.add(id to Embedder.fromBytes(blob))
                 }
             }
         }
@@ -300,6 +300,40 @@ class BookStore private constructor(context: Context) :
         return Triple(books, chunks, chars)
     }
 
+    /**
+     * Re-embeds every chunk when the active semantic space changed (for
+     * example a library indexed with hashed vectors before the Model2Vec table
+     * was available). Runs once per space; the HNSW index is cleared so the
+     * Tier-2 neural rows cannot mix two spaces.
+     */
+    fun reindexIfSpaceChanged() {
+        // A released (unmapped) table is not a missing one: never rewrite the
+        // whole library into the weaker hashed space after a low-RAM trim.
+        if (!Model2VecEmbedder.ready && Embedder.tableInstalled(appContext)) return
+        val wanted = Embedder.version()
+        if (Embedder.storedVersion(appContext) == wanted) return
+        val db = writableDatabase
+        val rows = ArrayList<Pair<Long, String>>()
+        readableDatabase.rawQuery("SELECT id, text FROM chunks", null).use { c ->
+            while (c.moveToNext()) rows.add(c.getLong(0) to (c.getString(1) ?: ""))
+        }
+        db.beginTransaction()
+        try {
+            for ((id, text) in rows) {
+                val vec = Embedder.embed(appContext, text.take(4000))
+                db.execSQL(
+                    "INSERT OR REPLACE INTO chunks_vec(chunk_id, vec) VALUES (?, ?)",
+                    arrayOf<Any>(id, Embedder.toBytes(vec))
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        VectorIndex.clear(appContext)
+        Embedder.rememberVersion(appContext, wanted)
+    }
+
     companion object {
         @Volatile
         private var instance: BookStore? = null
@@ -310,7 +344,9 @@ class BookStore private constructor(context: Context) :
                     if (instance == null) instance = BookStore(context)
                 }
             }
-            return requireNotNull(instance)
+            val store = requireNotNull(instance)
+            runCatching { store.reindexIfSpaceChanged() }
+            return store
         }
     }
 }

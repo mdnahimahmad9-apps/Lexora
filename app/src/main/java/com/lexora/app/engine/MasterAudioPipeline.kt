@@ -437,7 +437,7 @@ object MasterAudioPipeline {
             val neuralPcm = NeuralTtsEngine.synthesizeToMonoShorts(
                 context = context,
                 text = chunkText,
-                isBangla = isBanglaChunk,
+                lang = resolvedLang,
                 speed = effectiveRate
             )
             if (neuralPcm != null && neuralPcm.second.isNotEmpty() && !stopRequested.get()) {
