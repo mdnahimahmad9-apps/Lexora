@@ -21,6 +21,7 @@ app/libs/*.jar
 app/src/main/assets/tessdata/
 app/src/main/assets/tts_bn/
 app/src/main/assets/tts_en/
+app/src/main/assets/tts_ar/
 app/src/main/assets/kws/
 app/src/main/assets/asr_bn/
 app/src/main/assets/vad/

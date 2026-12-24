@@ -59,8 +59,8 @@ jobs:
           path: |
             app/libs
             app/src/main/assets
-          key: lexora-models-v1-${{ hashFiles('app/build.gradle.kts') }}
-          restore-keys: lexora-models-v1-
+          key: lexora-models-v2-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: lexora-models-v2-
 
       - name: Cache ZONOS3-Mini and ggml C++ Sources
         uses: actions/cache@v4

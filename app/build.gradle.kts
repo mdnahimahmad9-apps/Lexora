@@ -222,47 +222,31 @@ ksp {
 
 val prepareOfflineAiModels by tasks.registering {
     val assetsRoot = file("src/main/assets")
-    val marker = file("src/main/assets/.lexora_models_v12.marker")
+    val marker = file("src/main/assets/.lexora_models_v13.marker")
     val tmpRoot = layout.buildDirectory.dir("tmp/offline_ai_models").get().asFile
 
     outputs.file(marker)
 
     doLast {
+        // Remove obsolete bundled Piper/Mimic3 VITS TTS assets (superseded by
+        // on-demand ZONOS3-Mini + Android System TTS) so stale caches never re-bundle them.
+        listOf("tts_bn", "tts_en", "tts_ar").forEach { oldDir ->
+            val f = File(assetsRoot, oldDir)
+            if (f.exists()) f.deleteRecursively()
+        }
+        assetsRoot.listFiles { f ->
+            f.isFile && f.name.startsWith(".lexora_models_v") && f.name != marker.name
+        }?.forEach { it.delete() }
+
         downloadFileSafe(
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-1.13.8.aar",
             sherpaAarFile,
             minBytes = 5_000_000L
         )
 
-        // Arabic neural TTS (Piper VITS, Jordanian Arabic). Its own guarded
-        // block, so adding it never re-downloads the other assets.
-        val arOut = File(assetsRoot, "tts_ar")
-        if (!File(arOut, "model.onnx").exists() || !File(arOut, "tokens.txt").exists()) {
-            val arArc = File(tmpRoot, "vits-piper-ar_JO-kareem-low.tar.bz2")
-            val arExt = File(tmpRoot, "ext_tts_ar")
-            downloadFileSafe(
-                "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ar_JO-kareem-low.tar.bz2",
-                arArc,
-                minBytes = 5_000_000L
-            )
-            extractTarBz2(arArc, arExt)
-            arOut.deleteRecursively()
-            arOut.mkdirs()
-            arExt.walkTopDown().first { it.isFile && it.name.endsWith(".onnx") }
-                .copyTo(File(arOut, "model.onnx"), overwrite = true)
-            arExt.walkTopDown().first { it.isFile && it.name == "tokens.txt" }
-                .copyTo(File(arOut, "tokens.txt"), overwrite = true)
-            arExt.walkTopDown().firstOrNull { it.isDirectory && it.name == "espeak-ng-data" }
-                ?.copyRecursively(File(arOut, "espeak-ng-data"), overwrite = true)
-            arArc.delete()
-            arExt.deleteRecursively()
-        }
-
         if (marker.exists() &&
             sherpaAarFile.exists() &&
             File(assetsRoot, "tessdata/ben.traineddata").exists() &&
-            File(assetsRoot, "tts_bn/model.onnx").exists() &&
-            File(assetsRoot, "tts_en/model.onnx").exists() &&
             File(assetsRoot, "kws/encoder.onnx").exists() &&
             File(assetsRoot, "asr_bn/encoder.onnx").exists() &&
             File(assetsRoot, "vad/silero_vad.onnx").exists() &&
@@ -285,25 +269,6 @@ val prepareOfflineAiModels by tasks.registering {
             File(spkDir, "speaker_embed.onnx"),
             minBytes = 10_000_000L
         )
-
-        val bnTtsArc = File(tmpRoot, "vits-mimic3-bn-multi_low.tar.bz2")
-        val bnTtsExt = File(tmpRoot, "ext_tts_bn")
-        downloadFileSafe("https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-mimic3-bn-multi_low.tar.bz2", bnTtsArc)
-        extractTarBz2(bnTtsArc, bnTtsExt)
-        val bnOut = File(assetsRoot, "tts_bn").apply { deleteRecursively(); mkdirs() }
-        bnTtsExt.walkTopDown().first { it.isFile && it.name.endsWith(".onnx") }.copyTo(File(bnOut, "model.onnx"), overwrite = true)
-        bnTtsExt.walkTopDown().first { it.isFile && it.name == "tokens.txt" }.copyTo(File(bnOut, "tokens.txt"), overwrite = true)
-        bnTtsExt.walkTopDown().firstOrNull { it.isFile && it.name == "lexicon.txt" }?.copyTo(File(bnOut, "lexicon.txt"), overwrite = true)
-        bnTtsExt.walkTopDown().firstOrNull { it.isDirectory && it.name == "espeak-ng-data" }?.copyRecursively(File(bnOut, "espeak-ng-data"), overwrite = true)
-
-        val enTtsArc = File(tmpRoot, "vits-piper-en_US-amy-low.tar.bz2")
-        val enTtsExt = File(tmpRoot, "ext_tts_en")
-        downloadFileSafe("https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-amy-low.tar.bz2", enTtsArc)
-        extractTarBz2(enTtsArc, enTtsExt)
-        val enOut = File(assetsRoot, "tts_en").apply { deleteRecursively(); mkdirs() }
-        enTtsExt.walkTopDown().first { it.isFile && it.name.endsWith(".onnx") }.copyTo(File(enOut, "model.onnx"), overwrite = true)
-        enTtsExt.walkTopDown().first { it.isFile && it.name == "tokens.txt" }.copyTo(File(enOut, "tokens.txt"), overwrite = true)
-        enTtsExt.walkTopDown().firstOrNull { it.isDirectory && it.name == "espeak-ng-data" }?.copyRecursively(File(enOut, "espeak-ng-data"), overwrite = true)
 
         val kwsArc = File(tmpRoot, "kws_en.tar.bz2")
         val kwsExt = File(tmpRoot, "ext_kws")
@@ -339,7 +304,7 @@ val prepareOfflineAiModels by tasks.registering {
         tmpRoot.deleteRecursively()
         marker.writeText(
             buildString {
-                appendLine("LEXORA_SINGULARITY_MODELS_V11")
+                appendLine("LEXORA_SINGULARITY_MODELS_V13")
                 appendLine("speaker=${sha256Hex(File(spkDir, "speaker_embed.onnx"))}")
                 appendLine("vad=${sha256Hex(File(vadDir, "silero_vad.onnx"))}")
             }
@@ -485,7 +450,6 @@ dependencies {
     implementation("io.objectbox:objectbox-android:5.4.2")
     annotationProcessor("io.objectbox:objectbox-processor:5.4.2")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
-    implementation(files("libs/sherpa-onnx-1.13.8.aar"))
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")

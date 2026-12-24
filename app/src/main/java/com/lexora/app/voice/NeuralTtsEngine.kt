@@ -44,21 +44,13 @@ object NeuralTtsEngine {
         }
 
     fun warmupAsync(context: Context) {
-        val appCtx = context.applicationContext
-        warmupExecutor.execute {
-            runCatching { getOrCreate(appCtx, BN) }
-            runCatching { getOrCreate(appCtx, EN) }
-            runCatching { getOrCreate(appCtx, AR) }
-        }
+        // Legacy bundled Piper/Mimic3 VITS TTS models were removed; ZONOS3-Mini + System TTS handle speech.
     }
 
-    /** True while a neural voice for this language can still be loaded. */
-    fun isAvailable(lang: String): Boolean {
-        val key = normalize(lang)
-        return engines.containsKey(key) || !failed.contains(key)
-    }
+    /** False: legacy bundled VITS TTS voice assets are no longer shipped in the APK. */
+    fun isAvailable(lang: String): Boolean = false
 
-    fun isAvailable(isBangla: Boolean): Boolean = isAvailable(if (isBangla) BN else EN)
+    fun isAvailable(isBangla: Boolean): Boolean = false
 
     fun synthesizeToMonoShorts(
         context: Context,
