@@ -35,31 +35,42 @@ object BookImporter {
     )
 
     suspend fun import(context: Context, uri: Uri): BookImportResult = withContext(Dispatchers.IO) {
-        runCatching {
-            val appCtx = context.applicationContext
+        val appCtx = context.applicationContext
+        val tmp = File.createTempFile("lexora_book_", ".bin", appCtx.cacheDir)
+        try {
             val displayName = queryDisplayName(appCtx, uri) ?: "book"
-            val bytes = appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: return@runCatching BookImportResult(null, "The file could not be opened")
-            if (bytes.isEmpty()) return@runCatching BookImportResult(null, "The file is empty")
+            val copied = appCtx.contentResolver.openInputStream(uri)?.use { input ->
+                tmp.outputStream().use { out -> input.copyTo(out, 64 * 1024) }
+            } ?: return@withContext BookImportResult(null, "The file could not be opened")
+            if (copied <= 0L || tmp.length() == 0L) {
+                return@withContext BookImportResult(null, "The file is empty")
+            }
 
             val baseName = displayName.substringBeforeLast('.', displayName).ifBlank { "Untitled" }
             val lowerName = displayName.lowercase()
-            val isZip = bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
-            val head = String(bytes, 0, minOf(bytes.size, 2048), Charsets.ISO_8859_1).trimStart()
+            val headerBytes = ByteArray(minOf(2048L, tmp.length()).toInt())
+            tmp.inputStream().use { it.read(headerBytes) }
+            val isZip = headerBytes.size > 4 && headerBytes[0] == 'P'.code.toByte() && headerBytes[1] == 'K'.code.toByte()
+            val head = String(headerBytes, Charsets.ISO_8859_1).trimStart()
 
             val parsed: Parsed = when {
-                lowerName.endsWith(".pdf") || head.startsWith("%PDF") -> parsePdf(appCtx, bytes, baseName)
-                lowerName.endsWith(".epub") || isZip -> parseEpub(bytes, baseName) ?: run {
-                    if (lowerName.endsWith(".epub")) throw IllegalStateException("This EPUB could not be read")
-                    parseTxt(decodeText(bytes), baseName, "TXT")
+                lowerName.endsWith(".pdf") || head.startsWith("%PDF") -> parsePdf(appCtx, tmp, baseName)
+                lowerName.endsWith(".epub") || isZip -> {
+                    val bytes = tmp.readBytes()
+                    parseEpub(bytes, baseName) ?: run {
+                        if (lowerName.endsWith(".epub")) throw IllegalStateException("This EPUB could not be read")
+                        parseTxt(decodeText(bytes), baseName, "TXT")
+                    }
                 }
-                lowerName.endsWith(".json") || head.startsWith("{") || head.startsWith("[") ->
-                    parseJson(decodeText(bytes), baseName) ?: parseTxt(decodeText(bytes), baseName, "JSON")
-                else -> parseTxt(decodeText(bytes), baseName, "TXT")
+                lowerName.endsWith(".json") || head.startsWith("{") || head.startsWith("[") -> {
+                    val raw = decodeText(tmp.readBytes())
+                    parseJson(raw, baseName) ?: parseTxt(raw, baseName, "JSON")
+                }
+                else -> parseTxt(decodeText(tmp.readBytes()), baseName, "TXT")
             }
 
             if (parsed.specs.isEmpty()) {
-                return@runCatching BookImportResult(null, "No readable text was found in this file")
+                return@withContext BookImportResult(null, "No readable text was found in this file")
             }
 
             val chunks = parsed.specs.mapIndexed { i, spec ->
@@ -80,8 +91,10 @@ object BookImporter {
             )
             HybridSearch.rebuildNativeIndex(appCtx)
             BookImportResult(saved, null)
-        }.getOrElse { e ->
+        } catch (e: Exception) {
             BookImportResult(null, "Import failed: ${e.message ?: "unknown error"}")
+        } finally {
+            runCatching { tmp.delete() }
         }
     }
 
@@ -95,42 +108,72 @@ object BookImporter {
 
     // ---------- formats ----------
 
-    private fun parsePdf(context: Context, bytes: ByteArray, baseName: String): Parsed {
-        // MuPDF (net.timelegend.mupdf:fitz) opens the PDF offline and gives the
-        // text of every page, so the book keeps page numbers and references.
-        val tmp = File.createTempFile("lexora_", ".pdf", context.cacheDir)
+    private fun parsePdf(context: Context, pdfFile: File, baseName: String): Parsed {
+        val doc = Document.openDocument(pdfFile.absolutePath, "application/pdf")
+        var pdfRenderer: android.graphics.pdf.PdfRenderer? = null
+        var pfd: android.os.ParcelFileDescriptor? = null
         try {
-            tmp.writeBytes(bytes)
-            val doc = Document.openDocument(tmp.absolutePath, "application/pdf")
-            try {
-                val title = runCatching { doc.getMetaData(Document.META_INFO_TITLE) }.getOrNull()
-                    ?.trim()?.takeIf { it.isNotBlank() } ?: baseName
-                val author = runCatching { doc.getMetaData(Document.META_INFO_AUTHOR) }.getOrNull()
-                    ?.trim()?.takeIf { it.isNotBlank() }
-                val pageCount = doc.countPages()
-                val specs = ArrayList<Spec>()
-                for (p in 1..pageCount) {
-                    val text = runCatching {
-                        val page = doc.loadPage(p - 1)
-                        try {
-                            extractPageText(page)
-                        } finally {
-                            runCatching { page.destroy() }
+            val title = runCatching { doc.getMetaData(Document.META_INFO_TITLE) }.getOrNull()
+                ?.trim()?.takeIf { it.isNotBlank() } ?: baseName
+            val author = runCatching { doc.getMetaData(Document.META_INFO_AUTHOR) }.getOrNull()
+                ?.trim()?.takeIf { it.isNotBlank() }
+            val pageCount = doc.countPages()
+            val specs = ArrayList<Spec>()
+            for (p in 1..pageCount) {
+                var text = runCatching {
+                    val page = doc.loadPage(p - 1)
+                    try {
+                        extractPageText(page)
+                    } finally {
+                        runCatching { page.destroy() }
+                    }
+                }.getOrDefault("")
+                var clean = BookSanitizer.sanitize(text)
+                // Scanned PDF fallback: render page & run offline Tesseract OCR when text layer is empty
+                if (clean.length < 25) {
+                    val ocrText = runCatching {
+                        if (pdfRenderer == null) {
+                            pfd = android.os.ParcelFileDescriptor.open(pdfFile, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                            pdfRenderer = android.graphics.pdf.PdfRenderer(pfd!!)
                         }
+                        val r = pdfRenderer!!
+                        if (p - 1 < r.pageCount) {
+                            val rPage = r.openPage(p - 1)
+                            val w = (rPage.width * 2).coerceIn(1, 2200)
+                            val h = (rPage.height * 2).coerceIn(1, 2200)
+                            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                            try {
+                                bmp.eraseColor(android.graphics.Color.WHITE)
+                                rPage.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                rPage.close()
+                                val safe = com.lexora.app.calendar.CalendarOcrUtils.downscale(
+                                    bmp, com.lexora.app.calendar.CalendarOcrUtils.MAX_OCR_DIM
+                                )
+                                try {
+                                    com.lexora.app.calendar.TripleCalendarEngine.runTesseractBanglaArabicOcr(context, safe)
+                                } finally {
+                                    if (safe !== bmp) runCatching { safe.recycle() }
+                                }
+                            } finally {
+                                runCatching { bmp.recycle() }
+                            }
+                        } else ""
                     }.getOrDefault("")
-                    val clean = BookSanitizer.sanitize(text)
-                    if (clean.length < 25) continue
-                    val parts = chunkText(clean)
-                    parts.forEach { part ->
-                        specs.add(Spec(chapter = "পৃষ্ঠা $p", pageLabel = "পৃষ্ঠা $p", text = part))
+                    if (ocrText.isNotBlank()) {
+                        clean = BookSanitizer.sanitize(ocrText)
                     }
                 }
-                return Parsed(title, author, "PDF", pageCount, specs)
-            } finally {
-                runCatching { doc.destroy() }
+                if (clean.length < 25) continue
+                val parts = chunkText(clean)
+                parts.forEach { part ->
+                    specs.add(Spec(chapter = "পৃষ্ঠা $p", pageLabel = "পৃষ্ঠা $p", text = part))
+                }
             }
+            return Parsed(title, author, "PDF", pageCount, specs)
         } finally {
-            runCatching { tmp.delete() }
+            runCatching { pdfRenderer?.close() }
+            runCatching { pfd?.close() }
+            runCatching { doc.destroy() }
         }
     }
 

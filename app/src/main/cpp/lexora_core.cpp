@@ -164,15 +164,7 @@ Java_com_lexora_app_books_NativeCore_nativeBuildIndex(
         env->DeleteLocalRef(item);
     }
 
-    std::string blob;
-    blob.reserve(total);
-    for (const auto& p : pieces) blob.append(p);
-    pieces.clear();
-    pieces.shrink_to_fit();
-
-    const uint32_t chunkCount =
-        static_cast<uint32_t>(std::max<size_t>(1, (blob.size() + kRawChunk - 1) / kRawChunk));
-
+    const uint32_t chunkCount = static_cast<uint32_t>(std::max<jsize>(1, count));
     std::vector<uint32_t> rawSize(chunkCount, 0);
     std::vector<uint32_t> frameOff(static_cast<size_t>(chunkCount) + 1, 0);
     const uint64_t headerSize =
@@ -182,19 +174,21 @@ Java_com_lexora_app_books_NativeCore_nativeBuildIndex(
 
     uint64_t cursor = headerSize;
     for (uint32_t i = 0; i < chunkCount; ++i) {
-        const size_t start = static_cast<size_t>(i) * kRawChunk;
-        const size_t len = start < blob.size() ? std::min<size_t>(kRawChunk, blob.size() - start) : 0;
+        const char* dataPtr = (i < static_cast<uint32_t>(pieces.size())) ? pieces[i].data() : "";
+        const size_t len = (i < static_cast<uint32_t>(pieces.size())) ? pieces[i].size() : 0;
         rawSize[i] = static_cast<uint32_t>(len);
         frameOff[i] = static_cast<uint32_t>(cursor);
         frames[i].resize(ZSTD_compressBound(len));
         const size_t written = ZSTD_compress(
             frames[i].data(), frames[i].size(),
-            blob.data() + start, len, 3);
+            dataPtr, len, 3);
         if (ZSTD_isError(written)) return JNI_FALSE;
         frames[i].resize(written);
         cursor += written;
     }
     frameOff[chunkCount] = static_cast<uint32_t>(cursor);
+    pieces.clear();
+    pieces.shrink_to_fit();
 
     const char* pathChars = env->GetStringUTFChars(outPath, nullptr);
     if (pathChars == nullptr) return JNI_FALSE;

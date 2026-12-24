@@ -50,34 +50,108 @@ object BookReasoner {
                 )
             }
             val top = hits.first()
-            val excerpt = pickSentences(top.text, cleaned.ifBlank { question })
-            val text = if (lang == SpeechLang.ENGLISH) {
+            val primaryExcerpt = pickSentences(top.text, cleaned.ifBlank { question }, maxChars = 650)
+
+            // Optional Gemini synthesis when the user has a Gemini API key saved:
+            // strictly grounded in the retrieved verbatim chunks with exact page numbers.
+            val geminiText = if (com.lexora.app.calendar.GeminiCalendarVisionReader.hasApiKey(context)) {
+                synthesizeWithGemini(context, question, hits, lang)
+            } else null
+
+            val text = geminiText ?: if (lang == SpeechLang.ENGLISH) {
                 buildString {
-                    append("According to “${top.bookTitle}”, ${top.pageLabel}, ")
-                    append(excerpt.trimEnd('.', '!', '?', '।'))
-                    append(". ")
-                    if (hits.size > 1) {
-                        val second = hits[1]
-                        if (second.bookId != top.bookId || second.pageLabel != top.pageLabel) {
-                            append("A related passage is in “${second.bookTitle}”, ${second.pageLabel}.")
-                        }
+                    append("According to “${top.bookTitle}” (${top.pageLabel}): ")
+                    append(primaryExcerpt.trimEnd('.', '!', '?', '।'))
+                    append(".")
+                    val extra = hits.drop(1).filter {
+                        it.bookId != top.bookId || it.pageLabel != top.pageLabel
+                    }.take(2)
+                    extra.forEach { h ->
+                        val snip = pickSentences(h.text, cleaned.ifBlank { question }, maxChars = 320)
+                        append("\n\nAlso in “${h.bookTitle}” (${h.pageLabel}): ")
+                        append(snip.trimEnd('.', '!', '?', '।'))
+                        append(".")
                     }
                 }.trim()
             } else {
                 buildString {
-                    append("“${top.bookTitle}” বইয়ের ${top.pageLabel} অনুযায়ী, ")
-                    append(excerpt.trimEnd('.', '!', '?', '।'))
-                    append("। ")
-                    if (hits.size > 1) {
-                        val second = hits[1]
-                        if (second.bookId != top.bookId || second.pageLabel != top.pageLabel) {
-                            append("সম্পর্কিত আরেকটি অংশ আছে “${second.bookTitle}” বইয়ের ${second.pageLabel}।")
-                        }
+                    append("“${top.bookTitle}” বইয়ের ${top.pageLabel} অনুযায়ী: ")
+                    append(primaryExcerpt.trimEnd('.', '!', '?', '।'))
+                    append("।")
+                    val extra = hits.drop(1).filter {
+                        it.bookId != top.bookId || it.pageLabel != top.pageLabel
+                    }.take(2)
+                    extra.forEach { h ->
+                        val snip = pickSentences(h.text, cleaned.ifBlank { question }, maxChars = 320)
+                        append("\n\nআরও উল্লেখ আছে “${h.bookTitle}” বইয়ের ${h.pageLabel}-এ: ")
+                        append(snip.trimEnd('.', '!', '?', '।'))
+                        append("।")
                     }
                 }.trim()
             }
             BookAnswer(text, hits, lang.code)
         }
+
+    private fun synthesizeWithGemini(
+        context: Context,
+        question: String,
+        hits: List<BookHit>,
+        lang: SpeechLang
+    ): String? {
+        val apiKey = com.lexora.app.calendar.GeminiCalendarVisionReader.getApiKey(context)
+        if (apiKey.isBlank()) return null
+        val model = com.lexora.app.calendar.GeminiCalendarVisionReader.getModelId(context)
+            .ifBlank { com.lexora.app.calendar.GeminiCalendarVisionReader.DEFAULT_MODEL }
+        val contextBlock = hits.take(5).joinToString("\n\n") { h ->
+            "[Book: ${h.bookTitle} | Page: ${h.pageLabel}]\n${h.text.take(1200)}"
+        }
+        val langHint = if (lang == SpeechLang.ENGLISH) "English" else "Bangla (বাংলা)"
+        val prompt = """
+Answer the user's question in $langHint using ONLY the book excerpts below.
+Include all relevant details and ALWAYS cite the exact book title and page number(s) (e.g., পৃষ্ঠা ৫ / Page 5) for every fact you state.
+If the excerpts do not contain the answer, say so clearly.
+
+Question: $question
+
+Excerpts:
+$contextBlock
+        """.trimIndent()
+
+        var conn: java.net.HttpURLConnection? = null
+        return try {
+            val url = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
+            conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 12_000
+                readTimeout = 25_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            }
+            val payload = org.json.JSONObject().apply {
+                put("contents", org.json.JSONArray().put(org.json.JSONObject().apply {
+                    put("parts", org.json.JSONArray().put(org.json.JSONObject().put("text", prompt)))
+                }))
+                put("generationConfig", org.json.JSONObject().apply {
+                    put("temperature", 0.2)
+                })
+            }
+            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            if (conn.responseCode !in 200..299) return null
+            val body = conn.inputStream?.bufferedReader()?.readText().orEmpty()
+            val parts = org.json.JSONObject(body)
+                .optJSONArray("candidates")?.optJSONObject(0)
+                ?.optJSONObject("content")?.optJSONArray("parts") ?: return null
+            buildString {
+                for (i in 0 until parts.length()) {
+                    append(parts.optJSONObject(i)?.optString("text").orEmpty())
+                }
+            }.trim().takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { conn?.disconnect() }
+        }
+    }
 
     fun cleanQuestion(question: String): String {
         var q = question.trim()
@@ -89,11 +163,11 @@ object BookReasoner {
         return q.replace(Regex("\\s+"), " ").trim()
     }
 
-    /** Selects up to two sentences that best match the question, in reading order. */
-    fun pickSentences(text: String, query: String, maxChars: Int = 300): String {
+    /** Selects up to four sentences that best match the question, in reading order. */
+    fun pickSentences(text: String, query: String, maxChars: Int = 650): String {
         val clean = text.replace(Regex("\\s+"), " ").trim()
         if (clean.length <= maxChars) return clean
-        val sentences = clean.split(Regex("(?<=[।.!?])\\s+")).map { it.trim() }.filter { it.length > 12 }
+        val sentences = clean.split(Regex("(?<=[।.!?])\\s+")).map { it.trim() }.filter { it.length > 10 }
         if (sentences.isEmpty()) return clean.take(maxChars).trimEnd() + "…"
         val qTokens = HashingEmbedder.tokenize(query).toHashSet()
         val scored = sentences.mapIndexed { idx, s ->
@@ -107,9 +181,10 @@ object BookReasoner {
         }
         val out = StringBuilder()
         out.append(best.second)
-        if (out.length < maxChars - 60) {
-            val next = scored.firstOrNull { it.first == best.first + 1 }
-            if (next != null && out.length + next.second.length + 1 <= maxChars) {
+        for (offset in 1..3) {
+            if (out.length >= maxChars - 50) break
+            val next = scored.firstOrNull { it.first == best.first + offset } ?: break
+            if (out.length + next.second.length + 1 <= maxChars) {
                 out.append(' ').append(next.second)
             }
         }

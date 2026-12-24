@@ -284,14 +284,7 @@ fun KnowledgeScreen(
                     .background(palette.glassSurface)
                     .border(1.dp, palette.glassBorder, RoundedCornerShape(50))
                     .clickable {
-                        picker.launch(
-                            arrayOf(
-                                "application/pdf",
-                                "application/epub+zip",
-                                "text/plain",
-                                "application/json"
-                            )
-                        )
+                        picker.launch(arrayOf("*/*"))
                     }
                     .padding(horizontal = 18.dp, vertical = 10.dp)
             ) {
