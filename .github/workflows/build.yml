@@ -62,6 +62,13 @@ jobs:
           key: lexora-models-v1-${{ hashFiles('app/build.gradle.kts') }}
           restore-keys: lexora-models-v1-
 
+      - name: Cache ZONOS3-Mini and ggml C++ Sources
+        uses: actions/cache@v4
+        with:
+          path: app/.zonos-vendor
+          key: zonos-cpp-v1-afa8e4b2-a05c9922
+          restore-keys: zonos-cpp-v1-
+
       - name: Prepare Offline AI Models
         run: gradle :app:prepareOfflineAiModels --no-daemon
 

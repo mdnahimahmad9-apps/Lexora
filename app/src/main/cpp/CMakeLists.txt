@@ -60,3 +60,147 @@ target_compile_features(lexora_core PRIVATE cxx_std_20)
 target_include_directories(lexora_core PRIVATE ${ORT_INCLUDE} ${SQLITE_DIR} ${SQLITE_VEC_DIR})
 target_compile_options(lexora_core PRIVATE -O3 -fno-math-errno -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(lexora_core zstd sqlite3 log dl)
+
+# --- Lexora Phase 4: ZONOS3-Mini native C++/ggml JNI engine (arm64-v8a only) ---
+if (CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "arm64-v8a")
+    set(ZONOS_VENDOR_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../.zonos-vendor" CACHE PATH "Fetched upstream ZONOS3-Mini/ggml root")
+    set(ZONOS3_SRC_DIR "${ZONOS_VENDOR_ROOT}/zonos3-mini" CACHE PATH "Pinned Zyphra/ZONOS3-Mini checkout")
+    set(GGML_SRC_DIR "${ZONOS_VENDOR_ROOT}/ggml" CACHE PATH "Pinned ggml-org/ggml checkout")
+    set(ZONOS3_GGML_DIR "${ZONOS3_SRC_DIR}/servers/ggml")
+
+    if (NOT EXISTS "${GGML_SRC_DIR}/CMakeLists.txt")
+        message(FATAL_ERROR "Missing pinned ggml sources at ${GGML_SRC_DIR}. Run ':app:prepareZonosSources' first.")
+    endif()
+    if (NOT EXISTS "${ZONOS3_GGML_DIR}/src/zonos3.cpp")
+        message(FATAL_ERROR "Missing pinned ZONOS3-Mini sources at ${ZONOS3_GGML_DIR}. Run ':app:prepareZonosSources' first.")
+    endif()
+
+    # Apply upstream patch declaring ggml_conv_1d_implicit (referenced by zac.cpp even on CPU builds).
+    set(ZONOS_REQUIRED_PATCH "${ZONOS3_GGML_DIR}/patches/metal-conv1d-implicit.patch")
+    if (EXISTS "${ZONOS_REQUIRED_PATCH}")
+        find_package(Git REQUIRED)
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" apply --reverse --check "${ZONOS_REQUIRED_PATCH}"
+            WORKING_DIRECTORY "${GGML_SRC_DIR}"
+            RESULT_VARIABLE _zonos_patch_applied
+            OUTPUT_QUIET ERROR_QUIET
+        )
+        if (_zonos_patch_applied EQUAL 0)
+            message(STATUS "ggml patch already applied: metal-conv1d-implicit.patch")
+        else()
+            execute_process(
+                COMMAND "${GIT_EXECUTABLE}" apply "${ZONOS_REQUIRED_PATCH}"
+                WORKING_DIRECTORY "${GGML_SRC_DIR}"
+                RESULT_VARIABLE _zonos_patch_rc
+                ERROR_VARIABLE _zonos_patch_err
+            )
+            if (_zonos_patch_rc EQUAL 0)
+                message(STATUS "ggml patch applied: metal-conv1d-implicit.patch")
+            else()
+                message(FATAL_ERROR "Failed to apply ${ZONOS_REQUIRED_PATCH}:\n${_zonos_patch_err}")
+            endif()
+        endif()
+    endif()
+
+    # Static ggml CPU backend with NEON + dotprod + FP16 + Q4_0 runtime repack (no OpenMP .so dependency).
+    # Override -DGGML_CPU_ARM_ARCH=armv8-a if targeting pre-2019 ARMv8.0-only hardware.
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    set(GGML_STATIC OFF CACHE BOOL "" FORCE)
+    set(GGML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(GGML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+    set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+    set(GGML_BLAS OFF CACHE BOOL "" FORCE)
+    set(GGML_ACCELERATE OFF CACHE BOOL "" FORCE)
+    set(GGML_METAL OFF CACHE BOOL "" FORCE)
+    set(GGML_CUDA OFF CACHE BOOL "" FORCE)
+    set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+    set(GGML_SYCL OFF CACHE BOOL "" FORCE)
+    set(GGML_HIP OFF CACHE BOOL "" FORCE)
+    set(GGML_MUSA OFF CACHE BOOL "" FORCE)
+    set(GGML_KOMPUTE OFF CACHE BOOL "" FORCE)
+    set(GGML_RPC OFF CACHE BOOL "" FORCE)
+    set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
+    set(GGML_CPU_REPACK ON CACHE BOOL "" FORCE)
+    set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "ggml ARM64 ISA target")
+
+    add_subdirectory("${GGML_SRC_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/ggml")
+
+    # Embed ZONOS3-Mini JSON registries (matches upstream servers/ggml/CMakeLists.txt).
+    function(lexora_zonos_embed_json source symbol header)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${source}")
+        file(READ "${source}" hex HEX)
+        string(LENGTH "${hex}" hex_len)
+        math(EXPR ZONOS3_EMBED_LEN "${hex_len} / 2")
+        string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," ZONOS3_EMBED_BYTES "${hex}")
+        file(RELATIVE_PATH ZONOS3_EMBED_SOURCE "${ZONOS3_SRC_DIR}" "${source}")
+        set(ZONOS3_EMBED_SYMBOL "${symbol}")
+        configure_file(
+            "${ZONOS3_GGML_DIR}/src/embed-json.h.in"
+            "${CMAKE_CURRENT_BINARY_DIR}/zonos_generated/${header}"
+            @ONLY
+        )
+    endfunction()
+
+    lexora_zonos_embed_json(
+        "${ZONOS3_SRC_DIR}/model/src/zonos3/registries/languages.json"
+        zonos3_languages_json
+        zonos3-languages-json.h
+    )
+    lexora_zonos_embed_json(
+        "${ZONOS3_SRC_DIR}/model/src/zonos3/registries/generation.json"
+        zonos3_generation_json
+        zonos3-generation-json.h
+    )
+
+    add_library(zonos_textnorm_stub STATIC
+        zonos_textnorm_stub.cpp
+    )
+    target_include_directories(zonos_textnorm_stub PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_features(zonos_textnorm_stub PRIVATE cxx_std_20)
+    target_compile_options(zonos_textnorm_stub PRIVATE -O3 -fvisibility=hidden)
+
+    add_library(zonos_jni SHARED
+        zonos_jni.cpp
+        "${ZONOS3_GGML_DIR}/src/zonos3-text.cpp"
+        "${ZONOS3_GGML_DIR}/src/zonos3.cpp"
+        "${ZONOS3_GGML_DIR}/src/zonos3-graph.cpp"
+        "${ZONOS3_GGML_DIR}/src/zonos3-sampler.cpp"
+        "${ZONOS3_GGML_DIR}/src/zonos3-prompt.cpp"
+        "${ZONOS3_GGML_DIR}/src/zonos3-tokenizer.cpp"
+        "${ZONOS3_GGML_DIR}/src/zonos3-steer.cpp"
+        "${ZONOS3_GGML_DIR}/src/zonos3-accent.cpp"
+        "${ZONOS3_GGML_DIR}/src/zonos3-languages.cpp"
+        "${ZONOS3_GGML_DIR}/src/zonos3-generation.cpp"
+        "${ZONOS3_GGML_DIR}/src/zac.cpp"
+        "${ZONOS3_GGML_DIR}/src/spk-encoder.cpp"
+        "${ZONOS3_GGML_DIR}/src/wav.cpp"
+    )
+    target_compile_features(zonos_jni PRIVATE cxx_std_20)
+    target_include_directories(zonos_jni PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${ZONOS3_GGML_DIR}/src"
+        "${ZONOS3_GGML_DIR}/vendor"
+        "${GGML_SRC_DIR}/include"
+        "${CMAKE_CURRENT_BINARY_DIR}/zonos_generated"
+    )
+    target_compile_options(zonos_jni PRIVATE
+        -O3
+        -fno-math-errno
+        -fvisibility=hidden
+        -Wno-unused-parameter
+        -Wno-missing-field-initializers
+    )
+    target_link_options(zonos_jni PRIVATE "-Wl,-z,max-page-size=16384")
+    target_link_libraries(zonos_jni
+        PRIVATE
+        ggml
+        zonos_textnorm_stub
+        android
+        log
+        dl
+        m
+    )
+endif()
+

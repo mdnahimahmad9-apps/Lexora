@@ -347,8 +347,84 @@ val prepareOfflineAiModels by tasks.registering {
     }
 }
 
+fun extractTarGz(archive: File, destDir: File) {
+    if (destDir.exists()) destDir.deleteRecursively()
+    destDir.mkdirs()
+    val proc = ProcessBuilder(
+        "tar", "-xzf", archive.absolutePath, "-C", destDir.absolutePath, "--strip-components=1"
+    )
+        .redirectErrorStream(true)
+        .start()
+    val output = proc.inputStream.bufferedReader().readText()
+    val exit = proc.waitFor()
+    if (exit != 0) throw GradleException("tar failed ($exit) on ${archive.name}: $output")
+}
+
+val zonosMiniCommit = "afa8e4b23138a195817116ac0ae2dc572f5e0131"
+val ggmlCommit = "a05c9922613c6a2230dbb1d0de679519ecafb4f0"
+
+val prepareZonosSources by tasks.registering {
+    val vendorRoot = file(".zonos-vendor")
+    val zonosDir = File(vendorRoot, "zonos3-mini")
+    val ggmlDir = File(vendorRoot, "ggml")
+    val marker = File(vendorRoot, ".zonos_sources.marker")
+    val expectedMarker = "zonos3=$zonosMiniCommit\nggml=$ggmlCommit\n"
+    val tmpRoot = layout.buildDirectory.dir("tmp/zonos_sources").get().asFile
+
+    outputs.file(marker)
+    onlyIf {
+        !(marker.exists() &&
+            marker.readText() == expectedMarker &&
+            File(zonosDir, "servers/ggml/src/zonos3.cpp").exists() &&
+            File(zonosDir, "model/src/zonos3/registries/generation.json").exists() &&
+            File(ggmlDir, "CMakeLists.txt").exists())
+    }
+
+    doLast {
+        vendorRoot.mkdirs()
+        tmpRoot.mkdirs()
+
+        val zonosReady = File(zonosDir, "servers/ggml/src/zonos3.cpp").exists() &&
+            File(zonosDir, "model/src/zonos3/registries/generation.json").exists() &&
+            marker.exists() && marker.readText().contains("zonos3=$zonosMiniCommit")
+        if (!zonosReady) {
+            val zonosTar = File(tmpRoot, "zonos3-mini-$zonosMiniCommit.tar.gz")
+            downloadFileSafe(
+                "https://github.com/Zyphra/ZONOS3-Mini/archive/$zonosMiniCommit.tar.gz",
+                zonosTar,
+                minBytes = 100_000L
+            )
+            extractTarGz(zonosTar, zonosDir)
+            zonosTar.delete()
+        }
+
+        val ggmlReady = File(ggmlDir, "CMakeLists.txt").exists() &&
+            marker.exists() && marker.readText().contains("ggml=$ggmlCommit")
+        if (!ggmlReady) {
+            val ggmlTar = File(tmpRoot, "ggml-$ggmlCommit.tar.gz")
+            downloadFileSafe(
+                "https://github.com/ggml-org/ggml/archive/$ggmlCommit.tar.gz",
+                ggmlTar,
+                minBytes = 100_000L
+            )
+            extractTarGz(ggmlTar, ggmlDir)
+            ggmlTar.delete()
+        }
+
+        tmpRoot.deleteRecursively()
+        marker.writeText(expectedMarker)
+    }
+}
+
 tasks.named("preBuild") {
     dependsOn(prepareOfflineAiModels)
+    dependsOn(prepareZonosSources)
+}
+
+tasks.configureEach {
+    if (name.startsWith("configureCMake") || name.startsWith("buildCMake")) {
+        dependsOn(prepareZonosSources)
+    }
 }
 
 dependencies {
