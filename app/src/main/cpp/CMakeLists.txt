@@ -76,30 +76,67 @@ if (CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "arm64-v
     endif()
 
     # Apply upstream patch declaring ggml_conv_1d_implicit (referenced by zac.cpp even on CPU builds).
-    set(ZONOS_REQUIRED_PATCH "${ZONOS3_GGML_DIR}/patches/metal-conv1d-implicit.patch")
-    if (EXISTS "${ZONOS_REQUIRED_PATCH}")
-        find_package(Git REQUIRED)
+    # Note: app/.zonos-vendor/ is gitignored in the parent Lexora repo and has no .git directory
+    # of its own. Without GIT_CEILING_DIRECTORIES, `git apply` climbs to the parent repo, skips
+    # every file matching .gitignore, and silently exits 0.
+    file(REAL_PATH "${ZONOS_VENDOR_ROOT}" ZONOS_VENDOR_ROOT_ABS)
+    file(REAL_PATH "${GGML_SRC_DIR}" GGML_SRC_DIR_ABS)
+    file(REAL_PATH "${ZONOS3_GGML_DIR}" ZONOS3_GGML_DIR_ABS)
+    set(ZONOS_REQUIRED_PATCH "${ZONOS3_GGML_DIR_ABS}/patches/metal-conv1d-implicit.patch")
+    if (NOT EXISTS "${ZONOS_REQUIRED_PATCH}")
+        message(FATAL_ERROR "Missing required ggml patch: ${ZONOS_REQUIRED_PATCH}. Run ':app:prepareZonosSources' first.")
+    endif()
+
+    find_package(Git REQUIRED)
+    set(_zonos_git_env "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${ZONOS_VENDOR_ROOT_ABS}" "${GIT_EXECUTABLE}")
+
+    # Check both header presence and reverse-apply check so a stale/partial tree is caught cleanly.
+    file(READ "${GGML_SRC_DIR_ABS}/include/ggml.h" _zonos_ggml_header_pre)
+    string(FIND "${_zonos_ggml_header_pre}" "ggml_conv_1d_implicit" _zonos_conv1d_pre_pos)
+
+    execute_process(
+        COMMAND ${_zonos_git_env} apply --reverse --check "${ZONOS_REQUIRED_PATCH}"
+        WORKING_DIRECTORY "${GGML_SRC_DIR_ABS}"
+        RESULT_VARIABLE _zonos_patch_applied
+        OUTPUT_VARIABLE _zonos_rev_out
+        ERROR_VARIABLE _zonos_rev_err
+    )
+    if (_zonos_patch_applied EQUAL 0 AND NOT _zonos_conv1d_pre_pos EQUAL -1)
+        message(STATUS "ggml patch already applied: metal-conv1d-implicit.patch")
+    else()
         execute_process(
-            COMMAND "${GIT_EXECUTABLE}" apply --reverse --check "${ZONOS_REQUIRED_PATCH}"
-            WORKING_DIRECTORY "${GGML_SRC_DIR}"
-            RESULT_VARIABLE _zonos_patch_applied
-            OUTPUT_QUIET ERROR_QUIET
+            COMMAND ${_zonos_git_env} apply "${ZONOS_REQUIRED_PATCH}"
+            WORKING_DIRECTORY "${GGML_SRC_DIR_ABS}"
+            RESULT_VARIABLE _zonos_patch_rc
+            OUTPUT_VARIABLE _zonos_patch_out
+            ERROR_VARIABLE _zonos_patch_err
         )
-        if (_zonos_patch_applied EQUAL 0)
-            message(STATUS "ggml patch already applied: metal-conv1d-implicit.patch")
+        if (_zonos_patch_rc EQUAL 0)
+            message(STATUS "ggml patch applied: metal-conv1d-implicit.patch")
         else()
-            execute_process(
-                COMMAND "${GIT_EXECUTABLE}" apply "${ZONOS_REQUIRED_PATCH}"
-                WORKING_DIRECTORY "${GGML_SRC_DIR}"
-                RESULT_VARIABLE _zonos_patch_rc
-                ERROR_VARIABLE _zonos_patch_err
-            )
-            if (_zonos_patch_rc EQUAL 0)
-                message(STATUS "ggml patch applied: metal-conv1d-implicit.patch")
-            else()
-                message(FATAL_ERROR "Failed to apply ${ZONOS_REQUIRED_PATCH}:\n${_zonos_patch_err}")
-            endif()
+            message(FATAL_ERROR
+                "Failed to apply ${ZONOS_REQUIRED_PATCH} in ${GGML_SRC_DIR_ABS} (rc=${_zonos_patch_rc}):\n"
+                "${_zonos_patch_out}\n${_zonos_patch_err}\n"
+                "Reverse-check (rc=${_zonos_patch_applied}):\n${_zonos_rev_out}\n${_zonos_rev_err}")
         endif()
+    endif()
+
+    # Explicitly verify required symbols exist so configure fails loudly if patching ever regresses.
+    file(READ "${GGML_SRC_DIR_ABS}/include/ggml.h" _zonos_ggml_header_post)
+    string(FIND "${_zonos_ggml_header_post}" "ggml_conv_1d_implicit" _zonos_conv1d_h_pos)
+    string(FIND "${_zonos_ggml_header_post}" "GGML_OP_CONV_1D_IMPLICIT" _zonos_conv1d_op_pos)
+    if (_zonos_conv1d_h_pos EQUAL -1 OR _zonos_conv1d_op_pos EQUAL -1)
+        message(FATAL_ERROR "ggml patch verification failed: missing ggml_conv_1d_implicit / GGML_OP_CONV_1D_IMPLICIT in ${GGML_SRC_DIR_ABS}/include/ggml.h")
+    endif()
+    file(READ "${GGML_SRC_DIR_ABS}/src/ggml.c" _zonos_ggml_c_post)
+    string(FIND "${_zonos_ggml_c_post}" "ggml_conv_1d_implicit" _zonos_conv1d_c_pos)
+    if (_zonos_conv1d_c_pos EQUAL -1)
+        message(FATAL_ERROR "ggml patch verification failed: missing ggml_conv_1d_implicit in ${GGML_SRC_DIR_ABS}/src/ggml.c")
+    endif()
+    file(READ "${GGML_SRC_DIR_ABS}/src/ggml-cpu/ops.cpp" _zonos_ggml_ops_post)
+    string(FIND "${_zonos_ggml_ops_post}" "ggml_compute_forward_conv_1d_implicit" _zonos_conv1d_ops_pos)
+    if (_zonos_conv1d_ops_pos EQUAL -1)
+        message(FATAL_ERROR "ggml patch verification failed: missing ggml_compute_forward_conv_1d_implicit in ${GGML_SRC_DIR_ABS}/src/ggml-cpu/ops.cpp")
     endif()
 
     # Static ggml CPU backend with NEON + dotprod + FP16 + Q4_0 runtime repack (no OpenMP .so dependency).

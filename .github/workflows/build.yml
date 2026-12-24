@@ -66,8 +66,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: app/.zonos-vendor
-          key: zonos-cpp-v1-afa8e4b2-a05c9922
-          restore-keys: zonos-cpp-v1-
+          key: zonos-cpp-v2-afa8e4b2-a05c9922
+          restore-keys: zonos-cpp-v2-
 
       - name: Prepare Offline AI Models
         run: gradle :app:prepareOfflineAiModels --no-daemon
