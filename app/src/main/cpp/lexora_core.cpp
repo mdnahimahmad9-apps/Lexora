@@ -164,7 +164,7 @@ Java_com_lexora_app_books_NativeCore_nativeBuildIndex(
         env->DeleteLocalRef(item);
     }
 
-    const uint32_t chunkCount = static_cast<uint32_t>(std::max<jsize>(1, count));
+    const uint32_t chunkCount = static_cast<uint32_t>(std::max<jsize>(1, textCount));
     std::vector<uint32_t> rawSize(chunkCount, 0);
     std::vector<uint32_t> frameOff(static_cast<size_t>(chunkCount) + 1, 0);
     const uint64_t headerSize =

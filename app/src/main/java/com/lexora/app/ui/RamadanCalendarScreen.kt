@@ -533,7 +533,7 @@ fun RamadanCalendarScreen(
                 OsSectionHeader(
                     tr(isBn, "রমজান ক্যালেন্ডার ছবি ও ফাইল (AES-256)", "Ramadan Photo & File Vault"),
                     palette,
-                    badgeText = if (hasGeminiKey) "Gemini Vision ON" else null
+                    badgeText = if (hasGeminiKey) "Gemini Vision ON" else "PRISM"
                 )
                 OsBentoCard(palette = palette) {
                     if (hasGeminiKey) {
