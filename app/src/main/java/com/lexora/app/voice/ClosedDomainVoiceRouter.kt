@@ -219,6 +219,14 @@ object ClosedDomainVoiceRouter {
             val queryHasBangla = cleaned.any { it in '\u0980'..'\u09FF' }
             val queryHasLatin = cleaned.any { it in 'A'..'Z' || it in 'a'..'z' }
             val forceBangla = if (queryHasBangla) true else if (queryHasLatin) false else null
+            if (directSlot == VoiceSlot.RAMADAN_ALL ||
+                directSlot == VoiceSlot.RAMADAN_SEHRI ||
+                directSlot == VoiceSlot.RAMADAN_IFTAR
+            ) {
+                val isBn = forceBangla ?: (LexoraPrefs(context.applicationContext).appLanguage == "bn")
+                val msg = com.lexora.app.calendar.RamadanQuestionAnswerer.answer(context.applicationContext, cleaned, isBn)
+                return VoiceAnswerPayload(msg, isBn, directSlot)
+            }
             return resolveSpokenResponse(context, directSlot, forceBangla)
         }
 

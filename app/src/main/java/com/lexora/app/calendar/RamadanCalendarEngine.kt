@@ -157,6 +157,17 @@ object RamadanCalendarEngine {
         return finalList.size
     }
 
+    fun saveOrUpdateDay(context: Context, day: RamadanDay): Int =
+        saveDays(context, listOf(day))
+
+    fun importRamadanJson(context: Context, rawJson: String): Int {
+        val days = GeminiRamadanVisionReader.parseRamadanJson(rawJson)
+        if (days.isEmpty()) return 0
+        val count = saveDays(context, days)
+        persistSummary(context, days.size, rawJson)
+        return count
+    }
+
     private fun normalizeNumbers(list: List<RamadanDay>): List<RamadanDay> {
         if (list.isEmpty()) return list
         val dates = list.mapNotNull { runCatching { LocalDate.parse(it.isoDate) }.getOrNull() }
@@ -308,24 +319,7 @@ object RamadanCalendarEngine {
         if (normalized.isEmpty()) return emptyList()
 
         if (normalized.startsWith("[") || normalized.startsWith("{")) {
-            val jsonDays = runCatching {
-                val arr = if (normalized.startsWith("[")) JSONArray(normalized)
-                else JSONObject(normalized).optJSONArray("days") ?: JSONArray()
-                val out = mutableListOf<RamadanDay>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val iso = o.optString("date").ifBlank { o.optString("iso") }.trim()
-                    val sehriRaw = o.optString("sehri").ifBlank { o.optString("seheri") }.ifBlank { o.optString("suhoor") }.trim()
-                    val iftarRaw = o.optString("iftar").ifBlank { o.optString("iftari") }.trim()
-                    if (isIsoDate(iso)) {
-                        val day = o.optInt("day", o.optInt("ramadanDay", 0)).coerceIn(0, 30)
-                        val s = normalizeTimeOrEmpty(sehriRaw)
-                        val f = normalizeTimeOrEmpty(iftarRaw)
-                        if (s.isNotBlank() || f.isNotBlank()) out.add(RamadanDay(day, iso, s, f))
-                    }
-                }
-                out
-            }.getOrDefault(emptyList())
+            val jsonDays = GeminiRamadanVisionReader.parseRamadanJson(normalized)
             if (jsonDays.isNotEmpty()) return normalizeNumbers(jsonDays.sortedBy { it.isoDate })
         }
 
@@ -338,10 +332,10 @@ object RamadanCalendarEngine {
             val line = rawLine.replace(',', ' ').replace('|', ' ').replace('\t', ' ').replace('،', ' ').replace(Regex("\\s+"), " ").trim()
             if (line.isBlank()) return@forEach
             val lineLower = line.lowercase(Locale.ENGLISH)
-            val times = extractTimes(line)
+            val times = extractTimes(line, allowDotWithoutSuffix = true)
             if (times.size < 2) return@forEach
-            val sehri = times[0]
-            val iftar = times[1]
+            val sehri = normalizeMorningTime(times.first())
+            val iftar = normalizeEveningTime(times.last())
             val dateIso = extractDateIso(line, lineLower, headerMonth, headerYear, fallbackDate) ?: return@forEach
             val existing = out[dateIso]
             if (existing == null) {
@@ -349,6 +343,18 @@ object RamadanCalendarEngine {
             }
         }
         return normalizeNumbers(out.values.sortedBy { it.isoDate })
+    }
+
+    private fun normalizeMorningTime(hhmm: String): String {
+        val t = parseTimeToLocalTime(hhmm) ?: return hhmm
+        if (t.hour in 14..18) return String.format(Locale.US, "%02d:%02d", t.hour - 12, t.minute)
+        return hhmm
+    }
+
+    private fun normalizeEveningTime(hhmm: String): String {
+        val t = parseTimeToLocalTime(hhmm) ?: return hhmm
+        if (t.hour in 4..8) return String.format(Locale.US, "%02d:%02d", t.hour + 12, t.minute)
+        return hhmm
     }
 
     private fun detectMonthInText(text: String, lower: String): Int? {
@@ -433,15 +439,16 @@ object RamadanCalendarEngine {
         return null
     }
 
-    private fun extractTimes(line: String): List<String> {
+    private fun extractTimes(line: String, allowDotWithoutSuffix: Boolean = false): List<String> {
         val out = mutableListOf<String>()
         Regex("(\\d{1,2})([:.])(\\d{2})\\s*([AaPp])?[Mm]?").findAll(line).forEach { m ->
             val sep = m.groupValues[2]
             val suffix = m.groupValues[4]
-            if (sep == "." && suffix.isBlank()) return@forEach
+            if (sep == "." && suffix.isBlank() && !allowDotWithoutSuffix) return@forEach
             val h = m.groupValues[1].toIntOrNull() ?: return@forEach
             val min = m.groupValues[3].toIntOrNull() ?: return@forEach
             if (min !in 0..59) return@forEach
+            if (sep == "." && suffix.isBlank() && h !in 3..19) return@forEach
             var hour = h
             if (suffix.isNotBlank()) {
                 if (h !in 1..12) return@forEach
@@ -495,6 +502,16 @@ object RamadanCalendarEngine {
         ocrExecutor.execute {
             val safe = runCatching { CalendarOcrUtils.downscale(bitmap, CalendarOcrUtils.MAX_OCR_DIM) }.getOrDefault(bitmap)
             savePhoto(appCtx, safe)
+            if (GeminiCalendarVisionReader.hasApiKey(appCtx)) {
+                val res = GeminiRamadanVisionReader.readRamadanImage(appCtx, safe)
+                if (res is GeminiRamadanVisionReader.VisionResult.Success && res.days.isNotEmpty()) {
+                    val saved = saveDays(appCtx, res.days)
+                    persistSummary(appCtx, saved, "Gemini (${res.modelUsed})")
+                    val report = RamadanOcrReport(res.days.size, "Gemini Vision (${res.modelUsed}) -> ${res.days.size} days")
+                    mainHandler.post { onComplete(report) }
+                    return@execute
+                }
+            }
             CalendarOcrUtils.recognizeLatin(appCtx, safe) { mlText ->
                 ocrExecutor.execute {
                     finishOcr(appCtx, safe, mlText, onComplete)
@@ -547,7 +564,9 @@ object RamadanCalendarEngine {
         val appCtx = context.applicationContext
         ocrExecutor.execute {
             val allText = StringBuilder()
+            val geminiDays = LinkedHashMap<String, RamadanDay>()
             var firstPage: Bitmap? = null
+            val hasGemini = GeminiCalendarVisionReader.hasApiKey(appCtx)
             runCatching {
                 context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                     val renderer = PdfRenderer(pfd)
@@ -564,8 +583,16 @@ object RamadanCalendarEngine {
                             page.close()
                             val safe = CalendarOcrUtils.downscale(bmp, CalendarOcrUtils.MAX_OCR_DIM)
                             if (i == 0) firstPage = safe
-                            val t = runCatching { TripleCalendarEngine.runTesseractBanglaArabicOcr(appCtx, safe) }.getOrDefault("")
-                            if (t.isNotBlank()) allText.appendLine(t)
+                            if (hasGemini) {
+                                val res = GeminiRamadanVisionReader.readRamadanImage(appCtx, safe)
+                                if (res is GeminiRamadanVisionReader.VisionResult.Success) {
+                                    res.days.forEach { d -> geminiDays[d.isoDate] = d }
+                                }
+                            }
+                            if (geminiDays.isEmpty()) {
+                                val t = runCatching { TripleCalendarEngine.runTesseractBanglaArabicOcr(appCtx, safe) }.getOrDefault("")
+                                if (t.isNotBlank()) allText.appendLine(t)
+                            }
                             if (firstPage !== safe) runCatching { bmp.recycle() }
                         }
                     } finally {
@@ -574,6 +601,15 @@ object RamadanCalendarEngine {
                 }
             }
             val first = firstPage
+            if (geminiDays.isNotEmpty()) {
+                first?.let { savePhoto(appCtx, it) }
+                val list = geminiDays.values.toList()
+                saveDays(appCtx, list)
+                persistSummary(appCtx, list.size, "Gemini PDF -> ${list.size} days")
+                val report = RamadanOcrReport(list.size, "Gemini Vision PDF -> ${list.size} days")
+                mainHandler.post { onComplete(report) }
+                return@execute
+            }
             if (first != null) {
                 savePhoto(appCtx, first)
                 CalendarOcrUtils.recognizeLatin(appCtx, first) { mlText ->

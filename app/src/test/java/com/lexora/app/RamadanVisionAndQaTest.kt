@@ -1,0 +1,48 @@
+package com.lexora.app
+
+import com.lexora.app.calendar.GeminiRamadanVisionReader
+import com.lexora.app.calendar.RamadanCalendarEngine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class RamadanVisionAndQaTest {
+
+    @Test
+    fun parseRamadanText_handlesThreeColumnsAndDotTimesAndEveningIftar() {
+        val sample = """
+            রমজান ২০২৬ (ফেব্রুয়ারি)
+            ১   ১৯ ফেব্রুয়ারি   ৫.১২   ৫.১৮   ৬.০৫
+            ২   ২০ ফেব্রুয়ারি   ৫.১১   ৫.১৭   ৬.০৬
+        """.trimIndent()
+        val days = RamadanCalendarEngine.parseRamadanText(sample, LocalDate.of(2026, 2, 1))
+        assertEquals(2, days.size)
+        assertEquals("2026-02-19", days[0].isoDate)
+        assertEquals("05:12", days[0].sehri)
+        assertEquals("18:05", days[0].iftar)
+        assertEquals("2026-02-20", days[1].isoDate)
+        assertEquals("05:11", days[1].sehri)
+        assertEquals("18:06", days[1].iftar)
+    }
+
+    @Test
+    fun parseRamadanJson_parsesMarkdownWrappedJsonAndFixesPmIftar() {
+        val raw = """
+            ```json
+            {
+              "days": [
+                {"day": 1, "date": "2026-02-19", "sehri": "05:12", "iftar": "06:01"},
+                {"day": 2, "date": "2026-02-20", "sehri": "05:11", "iftar": "18:02"}
+              ]
+            }
+            ```
+        """.trimIndent()
+        val days = GeminiRamadanVisionReader.parseRamadanJson(raw)
+        assertEquals(2, days.size)
+        assertEquals(1, days[0].ramadanDay)
+        assertEquals("05:12", days[0].sehri)
+        assertEquals("18:01", days[0].iftar)
+        assertTrue(days[1].iftar == "18:02")
+    }
+}

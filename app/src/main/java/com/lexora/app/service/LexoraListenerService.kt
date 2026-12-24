@@ -96,7 +96,7 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
         @Volatile var liveBatteryTempC: Int = 30
         @Volatile var liveIsCharging: Boolean = false
         @Volatile var liveNetworkLabel: String = "Offline"
-        @Volatile var liveTtsEnginePkg: String = "Neural VITS"
+        @Volatile var liveTtsEnginePkg: String = "System TTS"
         @Volatile var liveBanglaSupported: Boolean = true
         @Volatile var liveTtsReady: Boolean = false
 
@@ -1942,9 +1942,9 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
         return if (activeSchedule != null) {
             "Running 24/7 • Voice Off (${activeSchedule.label} until ${LexoraPrefs.formatTime12h(activeSchedule.endHour, activeSchedule.endMinute)})"
         } else if (isTtsReady) {
-            "OS-Apex Ready • Neural VITS + Gapless Oboe"
+            "OS-Apex Ready • Zonos3 / System TTS + Gapless Oboe"
         } else {
-            "Listener Connected • Warming Neural Voice"
+            "Listener Connected • Warming Voice Engine"
         }
     }
 

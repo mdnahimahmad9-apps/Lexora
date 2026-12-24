@@ -132,6 +132,26 @@ class IslamicVoiceService : Service(), TextToSpeech.OnInitListener {
         segments = incoming
         index = 0
         started = true
+        if (com.lexora.app.voice.zonos.ZonosNotificationEngine.isReadyToRoute(applicationContext, prefs)) {
+            val combined = incoming.joinToString(" ") { it.text.trim() }.trim()
+            if (combined.isNotEmpty()) {
+                com.lexora.app.voice.zonos.ZonosNotificationEngine.speak(
+                    context = applicationContext,
+                    text = combined,
+                    prefs = prefs,
+                    priority = 100,
+                    interrupt = true,
+                    onFallbackToSystemTts = {
+                        handler.post {
+                            if (ttsReady) speakCurrent()
+                            else handler.postDelayed({ if (ttsReady) speakCurrent() else finishAndStop() }, 600L)
+                        }
+                    }
+                )
+                handler.postDelayed({ finishAndStop() }, 45_000L)
+                return START_NOT_STICKY
+            }
+        }
         if (ttsReady) {
             handler.postDelayed({ speakCurrent() }, 400L)
         } else {
