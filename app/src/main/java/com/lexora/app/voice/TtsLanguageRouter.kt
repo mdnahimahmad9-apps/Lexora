@@ -1,9 +1,16 @@
 package com.lexora.app.voice
 
+import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import com.lexora.app.data.LexoraPrefs
+import com.lexora.app.voice.zonos.ZonosNotificationEngine
 import java.util.Locale
+
+enum class SpeechRoute {
+    SYSTEM_TTS,
+    ZONOS3_MINI
+}
 
 /**
  * Decides which language a chunk of text is spoken in.
@@ -12,9 +19,9 @@ import java.util.Locale
  * 1. Bangla script text is spoken in Bangla.
  * 2. Arabic script text is spoken in Arabic.
  * 3. Every other text is spoken in English.
- * 4. The phone's own default voice for each language is used. The old
- *    "pick up to 3 voices" browser is gone, so one persona is kept for the
- *    whole app: the voice the user already chose in Android system settings.
+ * 4. By default the phone's own System TTS voice is used. When the user turns ON
+ *    the ZONOS3-Mini toggle and all 3 GGUF models are verified, speech routes
+ *    through [ZonosNotificationEngine] with automatic fallback to System TTS.
  */
 object TtsLanguageRouter {
 
@@ -35,15 +42,25 @@ object TtsLanguageRouter {
     }
 
     /**
-     * True when the app-internal offline neural voice must speak this text.
-     * Bangla and Arabic (the scripts the phone's own voice often lacks) use it
-     * when the user turns it on; English keeps the phone voice.
+     * True when speech should route through the opt-in unified ZONOS3-Mini engine
+     * (1 cloned System TTS voice for EN / BN / AR). Returns false when toggled off
+     * or when the GGUF models are missing/unverified.
      */
+    fun useZonosVoice(context: Context, prefs: LexoraPrefs): Boolean =
+        ZonosNotificationEngine.isReadyToRoute(context, prefs)
+
     /**
-     * FORCED OFF: the app never uses its own neural voice. Only the phone's
-     * system TTS voice is used, for every language. This guarantees the voice
-     * the user picked in Android settings is the one that speaks.
+     * Resolves the active speech route, preserving Android System TTS whenever
+     * ZONOS3-Mini is off or not ready.
      */
+    fun resolveSpeechRoute(context: Context, prefs: LexoraPrefs): SpeechRoute =
+        if (useZonosVoice(context, prefs)) SpeechRoute.ZONOS3_MINI else SpeechRoute.SYSTEM_TTS
+
+    /**
+     * Legacy per-language Piper VITS neural voice remains OFF so System TTS stays
+     * the sole fallback/default when ZONOS3-Mini is not active.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun useInternalVoice(prefs: LexoraPrefs, lang: String): Boolean = false
 
     /**

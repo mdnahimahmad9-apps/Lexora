@@ -968,6 +968,11 @@ class LexoraPrefs(context: Context) {
         get() = false
         set(v) = Unit
 
+    /** Opt-in ZONOS3-Mini unified offline voice (1 cloned persona for EN / BN / AR). OFF by default. */
+    var useZonosOfflineVoice: Boolean
+        get() = sp.getBoolean("use_zonos_offline_voice", false)
+        set(v) = sp.edit().putBoolean("use_zonos_offline_voice", v).apply()
+
     var speechRate: Float
         get() = sp.getFloat("speech_rate", 1.0f)
         set(v) = sp.edit().putFloat("speech_rate", v).apply()

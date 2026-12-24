@@ -12,13 +12,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.speech.tts.TextToSpeech
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.lexora.app.data.LexoraPrefs
 import com.lexora.app.ui.LexoraPalette
 import com.lexora.app.ui.OsBentoCard
 import com.lexora.app.ui.OsSectionHeader
@@ -53,23 +58,30 @@ import com.lexora.app.ui.TabularTextStyle
 import com.lexora.app.ui.tr
 
 /**
- * Phase 1 UI card inside Voice Studio for downloading, resuming, verifying,
- * and managing Zyphra ZONOS3-Mini GGUF model files (~1.16 GB total).
+ * Voice Studio card for downloading, verifying, enabling, calibrating, and testing
+ * Zyphra ZONOS3-Mini GGUF model files (~1.16 GB total).
  *
- * Non-destructive: does NOT alter System TTS or any existing notification reading.
+ * Non-destructive: when toggled OFF or when models are not ready, existing Android
+ * System TTS continues untouched.
  */
 @Composable
 fun ZonosModelDownloaderCard(
     palette: LexoraPalette,
-    isBn: Boolean
+    isBn: Boolean,
+    prefs: LexoraPrefs? = null,
+    tts: TextToSpeech? = null
 ) {
     val context = LocalContext.current
+    val resolvedPrefs = remember(context, prefs) { prefs ?: LexoraPrefs(context.applicationContext) }
     val state by ZonosModelDownloadManager.uiState.collectAsStateWithLifecycle()
+    val engineState by ZonosNotificationEngine.uiState.collectAsStateWithLifecycle()
     var wifiOnly by remember { mutableStateOf(ZonosModelDownloadManager.isWifiOnly(context)) }
+    var useZonos by remember { mutableStateOf(resolvedPrefs.useZonosOfflineVoice) }
 
     // Initial disk scan + live sync with WorkManager across process restarts.
     LaunchedEffect(Unit) {
         ZonosModelDownloadManager.refreshStatus(context)
+        ZonosNotificationEngine.refreshProfileStateAsync(context, resolvedPrefs)
         WorkManager.getInstance(context)
             .getWorkInfosForUniqueWorkFlow(ZonosModelDownloadWorker.WORK_NAME)
             .collect { infos ->
@@ -112,15 +124,16 @@ fun ZonosModelDownloaderCard(
             }
     }
 
+    val modelsReady = state.phase == ZonosDownloadPhase.READY
     val badge = when (state.phase) {
-        ZonosDownloadPhase.READY -> "READY"
+        ZonosDownloadPhase.READY -> if (useZonos) "ACTIVE" else "READY"
         ZonosDownloadPhase.DOWNLOADING -> "${(state.progressFraction * 100f).toInt()}%"
         ZonosDownloadPhase.VERIFYING -> "VERIFY"
         ZonosDownloadPhase.QUEUED -> "QUEUED"
         ZonosDownloadPhase.PAUSED -> "PAUSED"
         ZonosDownloadPhase.PARTIAL -> "PARTIAL"
         ZonosDownloadPhase.ERROR -> "RETRY"
-        ZonosDownloadPhase.NOT_DOWNLOADED -> "PHASE 1"
+        ZonosDownloadPhase.NOT_DOWNLOADED -> "OFFLINE"
     }
 
     val isBusy = state.phase == ZonosDownloadPhase.DOWNLOADING ||
@@ -406,15 +419,237 @@ fun ZonosModelDownloaderCard(
             }
         }
 
-        Spacer(Modifier.height(6.dp))
-        Text(
+        Spacer(Modifier.height(10.dp))
+
+        // Phase 5: Opt-in toggle switch + cloned voice status + actions
+        OsToggleRow(
             tr(
                 isBn,
-                "Phase 1: শুধু মডেল ডাউনলোড ও যাচাই সচল। Phase 4–5 যুক্ত না হওয়া পর্যন্ত বর্তমান Android System TTS স্বাভাবিকভাবে চালু থাকবে।",
-                "Phase 1: Model downloader & verifier only. Existing Android System TTS remains active until Phase 4–5 connects native inference."
+                "ZONOS3-Mini অফলাইন ভয়েস ব্যবহার করুন (১ কণ্ঠ: EN / BN / AR)",
+                "Use ZONOS3-Mini Offline Voice (1 Voice: EN / BN / AR)"
             ),
-            color = palette.textSecondary,
-            fontSize = 9.5.sp
-        )
+            if (modelsReady) {
+                tr(
+                    isBn,
+                    "সক্রিয় হলে সব নোটিফিকেশন এক কণ্ঠে পড়বে; ত্রুটি বা কম RAM-এ System TTS চালু থাকবে",
+                    "Unified cloned voice for EN / BN / AR; auto-falls back to System TTS on error or low RAM"
+                )
+            } else {
+                tr(
+                    isBn,
+                    "চালু করতে আগে ৩টি GGUF মডেল ডাউনলোড করুন (এখন System TTS সচল)",
+                    "Download all 3 GGUF models to activate (System TTS stays active)"
+                )
+            },
+            useZonos && modelsReady,
+            palette
+        ) { enabled ->
+            if (!enabled) {
+                useZonos = false
+                resolvedPrefs.useZonosOfflineVoice = false
+                ZonosNotificationEngine.stopAndRelease()
+                ZonosNotificationEngine.refreshProfileStateAsync(context, resolvedPrefs)
+            } else if (modelsReady) {
+                useZonos = true
+                resolvedPrefs.useZonosOfflineVoice = true
+                ZonosNotificationEngine.refreshProfileStateAsync(context, resolvedPrefs)
+            } else {
+                useZonos = false
+                resolvedPrefs.useZonosOfflineVoice = false
+            }
+        }
+
+        if (modelsReady) {
+            Spacer(Modifier.height(8.dp))
+            val sig = engineState.voiceSignature
+            val detectedVoice = sig?.voiceName?.ifBlank { sig.localeTag } ?: tr(isBn, "এখনও স্যাম্পল নেওয়া হয়নি", "Not sampled yet")
+            val detectedLocale = sig?.localeTag?.ifBlank { "—" } ?: "—"
+            val sampleLabel = if (engineState.hasValidSampleWav) {
+                tr(isBn, "রেডি", "Ready")
+            } else {
+                tr(isBn, "নেই", "Missing")
+            }
+            val embLabel = when {
+                engineState.hasValidEmbedding && !engineState.needsEmbeddingExtraction ->
+                    tr(isBn, "১৯২-d এমবেডিং রেডি", "192-d Embedding Ready")
+                engineState.hasValidSampleWav ->
+                    tr(isBn, "এক্সট্রাকশন বাকি", "Needs Extraction")
+                else ->
+                    tr(isBn, "রেডি নয়", "Not Ready")
+            }
+            val embColor = if (engineState.hasValidEmbedding && !engineState.needsEmbeddingExtraction) {
+                Color(0xFF22C55E)
+            } else {
+                palette.primary
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.bgDeep.copy(alpha = 0.4f))
+                    .border(1.dp, palette.glassBorder.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            Icons.Rounded.RecordVoiceOver,
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            tr(isBn, "ক্লোন করা System Voice", "Cloned System Voice"),
+                            color = palette.textPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        engineState.nativeState.name,
+                        color = if (engineState.nativeState == ZonosNativeBridge.EngineState.READY ||
+                            engineState.nativeState == ZonosNativeBridge.EngineState.SYNTHESIZING
+                        ) Color(0xFF22C55E) else palette.textSecondary,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        style = TabularTextStyle
+                    )
+                }
+
+                Text(
+                    tr(
+                        isBn,
+                        "কণ্ঠ: $detectedVoice • লোকেল: $detectedLocale",
+                        "Voice: $detectedVoice • Locale: $detectedLocale"
+                    ),
+                    color = palette.textPrimary,
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        tr(isBn, "স্যাম্পল WAV: $sampleLabel", "Sample WAV: $sampleLabel"),
+                        color = if (engineState.hasValidSampleWav) Color(0xFF22C55E) else palette.textSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        embLabel,
+                        color = embColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                if (engineState.lastAvailableRamMb > 0L) {
+                    Text(
+                        tr(
+                            isBn,
+                            "ফ্রি RAM: ${engineState.lastAvailableRamMb} MB • ৩ মিনিট নিষ্ক্রিয় থাকলে অটো-আনলোড",
+                            "Free RAM: ${engineState.lastAvailableRamMb} MB • Auto-unloads after 3m idle"
+                        ),
+                        color = palette.textSecondary,
+                        fontSize = 9.5.sp,
+                        style = TabularTextStyle
+                    )
+                }
+
+                if (engineState.statusMessage.isNotBlank()) {
+                    Text(
+                        engineState.statusMessage,
+                        color = if (engineState.statusMessage.startsWith("Fallback") ||
+                            engineState.statusMessage.startsWith("ZONOS error")
+                        ) Color(0xFFF59E0B) else palette.textSecondary,
+                        fontSize = 9.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        ZonosNotificationEngine.resampleSystemVoice(context, resolvedPrefs)
+                    },
+                    enabled = !engineState.isBusyAction && !engineState.isSpeaking,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        tr(isBn, "রি-স্যাম্পল ভয়েস", "Re-sample System Voice"),
+                        color = palette.textPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        ZonosNotificationEngine.speakTestVoice(context, resolvedPrefs, tts)
+                    },
+                    enabled = !engineState.isBusyAction,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.primary,
+                        contentColor = palette.bgDeep
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        Icons.Rounded.GraphicEq,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        tr(isBn, "টেস্ট (EN+BN+AR)", "Test Voice (EN + BN + AR)"),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        } else {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                tr(
+                    isBn,
+                    "সুরক্ষিত ফলব্যাক: মডেল ডাউনলোড না হওয়া পর্যন্ত বা টগল বন্ধ থাকলে বর্তমান Android System TTS স্বাভাবিকভাবে চালু থাকবে।",
+                    "Safe fallback: Existing Android System TTS remains active whenever models are missing, RAM is low, or the toggle is off."
+                ),
+                color = palette.textSecondary,
+                fontSize = 9.5.sp
+            )
+        }
     }
 }

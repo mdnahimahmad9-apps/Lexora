@@ -61,9 +61,11 @@ import com.lexora.app.engine.MasterAudioPipeline
 import com.lexora.app.engine.SamsungHardwareGuard
 import com.lexora.app.engine.SpeechSegment
 import com.lexora.app.engine.StudioChimeEngine
+import com.lexora.app.device.MemoryGuard
 import com.lexora.app.security.AntiTheftManager
 import com.lexora.app.voice.NeuralTtsEngine
 import com.lexora.app.voice.TtsLanguageRouter
+import com.lexora.app.voice.zonos.ZonosNotificationEngine
 import com.lexora.app.widget.LexoraWidgetProvider
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -596,6 +598,8 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
         StudioChimeEngine.warmupCache()
+        MemoryGuard.install(applicationContext)
+        ZonosNotificationEngine.registerSettingsObserver(applicationContext)
         NeuralTtsEngine.warmupAsync(applicationContext)
         setupMediaSessionAnchor()
         initTtsEngine(force = true)
@@ -817,6 +821,7 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
             isDispatchingVoice = false
         }
         MasterAudioPipeline.stopAll(tts)
+        ZonosNotificationEngine.stopAll()
         finishSpeechCleanup()
     }
 
@@ -1623,8 +1628,9 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
 
         val neuralCapable = prefs.useInternalNeuralVoice &&
             (NeuralTtsEngine.isAvailable(true) || NeuralTtsEngine.isAvailable(false))
+        val zonosCapable = TtsLanguageRouter.useZonosVoice(applicationContext, prefs)
 
-        if (!isTtsReady && !neuralCapable) {
+        if (!isTtsReady && !neuralCapable && !zonosCapable) {
             synchronized(pendingLock) {
                 jobsToQueue.forEach { q ->
                     if (pendingSpeech.size < 16) {
@@ -1718,48 +1724,76 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
             q.text
         }
 
-        MasterAudioPipeline.speak(
-            context = applicationContext,
-            tts = engine,
-            text = naturalText,
-            prefs = prefs,
-            priority = q.priority,
-            volumeMultiplier = q.volumeMult,
-            forceWhisper = q.forceWhisper,
-            chimeStyle = chime,
-            effectiveRate = effectiveRate,
-            effectiveLocaleTag = effectiveLocaleTag,
-            onStart = {
-                isSpeakingNow = true
-                setMediaSessionState(true)
-                mainHandler.post { refreshSensorRegistrations() }
-            },
-            onComplete = {
-                releaseWakeHold()
-                mainHandler.post {
-                    isDispatchingVoice = false
-                    if (voiceDispatchQueue.isNotEmpty()) {
-                        dispatchNextVoiceJob()
-                    } else {
-                        finishSpeechCleanup()
-                    }
-                }
-            },
-            onEngineError = {
-                if (!q.alreadyRetried) {
-                    updateDiag("Fast Recovering Voice Engine...")
-                    synchronized(pendingLock) {
-                        if (pendingSpeech.size < 16) {
-                            acquireWakeHold()
-                            pendingSpeech.add(q.copy(alreadyRetried = true, playChime = false))
-                        }
-                    }
-                    mainHandler.post { initTtsEngine(force = true) }
+        val onSpeechStart: () -> Unit = {
+            isSpeakingNow = true
+            setMediaSessionState(true)
+            mainHandler.post { refreshSensorRegistrations() }
+        }
+        val onSpeechComplete: () -> Unit = {
+            releaseWakeHold()
+            mainHandler.post {
+                isDispatchingVoice = false
+                if (voiceDispatchQueue.isNotEmpty()) {
+                    dispatchNextVoiceJob()
                 } else {
-                    updateDiag("Voice Engine Error — Check System TTS")
+                    finishSpeechCleanup()
                 }
             }
-        )
+        }
+        val speakWithSystemTts: (ChimeStyle) -> Unit = { fallbackChime ->
+            MasterAudioPipeline.speak(
+                context = applicationContext,
+                tts = engine,
+                text = naturalText,
+                prefs = prefs,
+                priority = q.priority,
+                volumeMultiplier = q.volumeMult,
+                forceWhisper = q.forceWhisper,
+                chimeStyle = fallbackChime,
+                effectiveRate = effectiveRate,
+                effectiveLocaleTag = effectiveLocaleTag,
+                onStart = onSpeechStart,
+                onComplete = onSpeechComplete,
+                onEngineError = {
+                    if (!q.alreadyRetried) {
+                        updateDiag("Fast Recovering Voice Engine...")
+                        synchronized(pendingLock) {
+                            if (pendingSpeech.size < 16) {
+                                acquireWakeHold()
+                                pendingSpeech.add(q.copy(alreadyRetried = true, playChime = false))
+                            }
+                        }
+                        mainHandler.post { initTtsEngine(force = true) }
+                    } else {
+                        updateDiag("Voice Engine Error — Check System TTS")
+                    }
+                }
+            )
+        }
+
+        if (TtsLanguageRouter.useZonosVoice(applicationContext, prefs)) {
+            if (chime != ChimeStyle.OFF) {
+                runCatching { StudioChimeEngine.playChime(chime, prefs) }
+            }
+            ZonosNotificationEngine.speak(
+                context = applicationContext,
+                text = q.text,
+                prefs = prefs,
+                priority = q.priority,
+                speedScale = effectiveRate,
+                interrupt = q.priority >= 95,
+                onStart = onSpeechStart,
+                onComplete = onSpeechComplete,
+                onFallbackToSystemTts = { reason ->
+                    updateDiag("ZONOS Fallback (${reason.name}) — System TTS")
+                    // Avoid double chime on fallback if already played above.
+                    speakWithSystemTts(ChimeStyle.OFF)
+                }
+            )
+            return
+        }
+
+        speakWithSystemTts(chime)
     }
 
     fun speakSystemAlert(enMessage: String, bnMessage: String? = null) {
@@ -2309,6 +2343,8 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
         sensorManager.unregisterListener(this)
         runCatching { mediaSession?.release() }
         runCatching { notificationExecutor.shutdownNow() }
+        ZonosNotificationEngine.unregisterSettingsObserver(applicationContext)
+        ZonosNotificationEngine.stopAndRelease()
         MasterAudioPipeline.stopAll(tts)
         runCatching { tts?.shutdown() }
         wakeHoldCount.set(0)

@@ -137,6 +137,7 @@ object ZonosModelDownloadManager {
     fun deleteModels(context: Context) {
         val appCtx = context.applicationContext
         WorkManager.getInstance(appCtx).cancelUniqueWork(ZonosModelDownloadWorker.WORK_NAME)
+        ZonosNotificationEngine.stopAndRelease()
         ZonosModelStorage.deleteAllModels(appCtx)
         val snap = ZonosModelStorage.inspectStatus(appCtx)
         _uiState.value = ZonosDownloadUiState(

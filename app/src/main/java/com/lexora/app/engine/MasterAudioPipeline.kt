@@ -300,6 +300,7 @@ object MasterAudioPipeline {
         stopRequested.set(true)
         flushQueue()
         NativeAudioBridge.stopNative()
+        runCatching { com.lexora.app.voice.zonos.ZonosNotificationEngine.cancelPlayback() }
         activePlayLatch?.countDown()
         runCatching { tts?.stop() }
         runCatching {

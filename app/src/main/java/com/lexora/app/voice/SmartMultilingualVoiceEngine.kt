@@ -93,9 +93,32 @@ object SmartMultilingualVoiceEngine {
         prefs: LexoraPrefs,
         priority: SpeakPriority = SpeakPriority.NORMAL
     ) {
+        val raw = text.trim()
+        if (raw.isEmpty()) return
+        val appCtx = context.applicationContext
+        if (TtsLanguageRouter.useZonosVoice(appCtx, prefs)) {
+            val zonosPriority = when (priority) {
+                SpeakPriority.URGENT -> 100
+                SpeakPriority.NORMAL -> 50
+                SpeakPriority.LOW -> 20
+            }
+            val preparedFallback = prepare(raw)
+            com.lexora.app.voice.zonos.ZonosNotificationEngine.speak(
+                context = appCtx,
+                text = raw,
+                prefs = prefs,
+                priority = zonosPriority,
+                interrupt = priority == SpeakPriority.URGENT,
+                onFallbackToSystemTts = {
+                    if (preparedFallback.isNotEmpty()) {
+                        speakNow(appCtx, tts, preparedFallback, prefs)
+                    }
+                }
+            )
+            return
+        }
         val prepared = prepare(text)
         if (prepared.isEmpty()) return
-        val appCtx = context.applicationContext
         if (priority == SpeakPriority.URGENT) {
             flush()
             generation.incrementAndGet()
@@ -109,6 +132,7 @@ object SmartMultilingualVoiceEngine {
     /** Drops every queued sentence. The sentence already playing is not cut. */
     fun flush() {
         queue.clear()
+        runCatching { com.lexora.app.voice.zonos.ZonosNotificationEngine.flushQueue() }
     }
 
     fun pendingCount(): Int = queue.size
@@ -146,5 +170,6 @@ object SmartMultilingualVoiceEngine {
     fun release() {
         flush()
         runCatching { NeuralTtsEngine.releaseAll() }
+        runCatching { com.lexora.app.voice.zonos.ZonosNotificationEngine.releaseEngineAsync("release") }
     }
 }

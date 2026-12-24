@@ -291,9 +291,14 @@ fun VoiceSystemTabScreen(
             }
         }
 
-        // 2b. ZONOS3-Mini Offline GGUF Model Downloader (Phase 1)
+        // 2b. ZONOS3-Mini Offline Voice & GGUF Model Manager (Phases 1–5)
         item {
-            ZonosModelDownloaderCard(palette = palette, isBn = isBn)
+            ZonosModelDownloaderCard(
+                palette = palette,
+                isBn = isBn,
+                prefs = prefs,
+                tts = tts
+            )
         }
 
         // 3. 10-Chime Acoustic Deck & Focus Routing

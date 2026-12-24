@@ -28,6 +28,7 @@ object MemoryGuard : ComponentCallbacks2 {
     }
 
     override fun onTrimMemory(level: Int) {
+        runCatching { com.lexora.app.voice.zonos.ZonosNotificationEngine.onTrimMemory(level) }
         when (level) {
             ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW,
             ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL,
@@ -48,5 +49,6 @@ object MemoryGuard : ComponentCallbacks2 {
         runCatching { com.lexora.app.books.Embedder.reset() }
         runCatching { com.lexora.app.books.NeuralEmbedder.release() }
         runCatching { com.lexora.app.voice.SherpaVoice.cancel() }
+        runCatching { com.lexora.app.voice.zonos.ZonosNotificationEngine.releaseForMemoryPressure("low_memory") }
     }
 }
