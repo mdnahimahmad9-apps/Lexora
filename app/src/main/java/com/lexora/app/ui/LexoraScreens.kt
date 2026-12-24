@@ -299,7 +299,7 @@ private fun NeuralTextBrainView(prefs: LexoraPrefs, palette: LexoraPalette, isBn
                                 sandboxResultBadge = "[${res.categoryTag} • P${res.priorityScore}] ${res.text}"
                                 val ch = StudioChimeEngine.resolveChimeForCategory(prefs, res.categoryTag)
                                 StudioChimeEngine.playChime(ch, prefs)
-                                MasterAudioPipeline.speak(context, tts, res.text, prefs, priority = res.priorityScore)
+                                com.lexora.app.voice.SmartMultilingualVoiceEngine.speak(context, tts, res.text, prefs, com.lexora.app.voice.SpeakPriority.URGENT)
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.bgDeep),
@@ -320,7 +320,7 @@ private fun NeuralTextBrainView(prefs: LexoraPrefs, palette: LexoraPalette, isBn
                                 nanoSummaryOut = sum ?: tr(isBn, "অফলাইন প্রসেসর: $sTitle - ${sBody.take(70)}", "Offline Summary: $sTitle - ${sBody.take(70)}")
                                 nanoReplyChips = reps
                                 isNanoBusy = false
-                                MasterAudioPipeline.speak(context, tts, nanoSummaryOut, prefs)
+                                com.lexora.app.voice.SmartMultilingualVoiceEngine.speak(context, tts, nanoSummaryOut, prefs, com.lexora.app.voice.SpeakPriority.URGENT)
                             }
                         },
                         shape = RoundedCornerShape(14.dp),
@@ -350,7 +350,7 @@ private fun NeuralTextBrainView(prefs: LexoraPrefs, palette: LexoraPalette, isBn
                         nanoReplyChips.forEach { rep ->
                             FilterChip(
                                 selected = false,
-                                onClick = { MasterAudioPipeline.speak(context, tts, rep, prefs) },
+                                onClick = { com.lexora.app.voice.SmartMultilingualVoiceEngine.speak(context, tts, rep, prefs, com.lexora.app.voice.SpeakPriority.URGENT) },
                                 label = { Text(rep, fontSize = 11.sp) }
                             )
                         }

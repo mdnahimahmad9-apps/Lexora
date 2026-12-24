@@ -46,8 +46,8 @@
 namespace {
 
 constexpr int EXPECTED_SPEAKER_DIM = 192;
-constexpr int FIRST_STREAM_CHUNK_FRAMES = 4;   // ~267 ms audio per initial chunk
-constexpr int STREAM_CHUNK_FRAMES = 6;         // ~400 ms audio for smooth streaming throughput
+constexpr int FIRST_STREAM_CHUNK_FRAMES = 12;  // ~800 ms audio batch to minimize ZAC decode overhead
+constexpr int STREAM_CHUNK_FRAMES = 12;        // ~800 ms audio batch for faster throughput
 constexpr int MAX_UTTERANCE_SECONDS = 25;      // Safety cap per synthesized sentence chunk
 constexpr double TAIL_FADE_OUT_MS = 12.0;      // Soft cosine fade-out to prevent click artifacts
 constexpr int MAX_MOBILE_THREADS = 6;

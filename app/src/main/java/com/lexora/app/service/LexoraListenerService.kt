@@ -600,7 +600,6 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
         StudioChimeEngine.warmupCache()
         MemoryGuard.install(applicationContext)
         ZonosNotificationEngine.registerSettingsObserver(applicationContext)
-        NeuralTtsEngine.warmupAsync(applicationContext)
         setupMediaSessionAnchor()
         initTtsEngine(force = true)
         ensureSystemMonitorsRegistered()

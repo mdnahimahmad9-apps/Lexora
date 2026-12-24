@@ -117,11 +117,12 @@ fun AudioDspSystemTabScreen(
                 }
                 Button(
                     onClick = {
-                        MasterAudioPipeline.speak(
+                        com.lexora.app.voice.SmartMultilingualVoiceEngine.speak(
                             context = context,
                             tts = tts,
                             text = if (isBn) "নেক্সোরা DSP সচল। গেইন $indVolume শতাংশ, EQ ${eqPreset.name.lowercase().replace("_", " ")}।" else "Lexora DSP active. Gain $indVolume percent, EQ ${eqPreset.name.lowercase().replace("_", " ")}.",
-                            prefs = prefs
+                            prefs = prefs,
+                            priority = com.lexora.app.voice.SpeakPriority.URGENT
                         )
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.bgDeep),

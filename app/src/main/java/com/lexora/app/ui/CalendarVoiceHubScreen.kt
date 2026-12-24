@@ -323,7 +323,13 @@ fun CalendarVoiceHubScreen(
                         Button(
                             onClick = {
                                 val ans = ClosedDomainVoiceRouter.resolveSpokenResponse(context, VoiceSlot.CAL_ALL)
-                                MasterAudioPipeline.speak(context, tts, ans.text, prefs, priority = 100)
+                                com.lexora.app.voice.SmartMultilingualVoiceEngine.speak(
+                                    context,
+                                    tts,
+                                    ans.text,
+                                    prefs,
+                                    com.lexora.app.voice.SpeakPriority.URGENT
+                                )
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.bgDeep),
                             shape = RoundedCornerShape(50)

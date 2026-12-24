@@ -165,11 +165,12 @@ fun VoiceSystemTabScreen(
                 Button(
                     onClick = {
                         StudioChimeEngine.playChime(chimeStyle, prefs)
-                        MasterAudioPipeline.speak(
+                        com.lexora.app.voice.SmartMultilingualVoiceEngine.speak(
                             context = context,
                             tts = tts,
                             text = if (isBn) "নেক্সোরা ভয়েস স্টুডিও টেস্ট সফল হয়েছে।" else "Lexora Voice Studio ready.",
-                            prefs = prefs
+                            prefs = prefs,
+                            priority = com.lexora.app.voice.SpeakPriority.URGENT
                         )
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.bgDeep),

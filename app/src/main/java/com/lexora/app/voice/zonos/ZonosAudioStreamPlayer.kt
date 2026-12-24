@@ -39,8 +39,9 @@ class ZonosAudioStreamPlayer(
     @Volatile
     private var playbackThread: Thread? = null
 
-    // ~1.2 s pre-buffer absorbs mobile CPU jitter and inter-sentence prefill gaps.
-    private val prebufferTargetSamples: Long = (sampleRateHz * 6L) / 5L
+    // Buffer up to 15 s (complete utterance for notifications/answers) before starting AudioTrack
+    // so mobile CPU synthesis speed can NEVER cause mid-word underruns or stuttering.
+    private val prebufferTargetSamples: Long = sampleRateHz * 15L
 
     val isPlaying: Boolean
         get() = playing.get() && !cancelled.get()

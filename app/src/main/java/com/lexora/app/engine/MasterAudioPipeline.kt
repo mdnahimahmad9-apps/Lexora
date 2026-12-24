@@ -178,9 +178,7 @@ object MasterAudioPipeline {
             onComplete()
             return
         }
-        val neuralReady = prefs.useInternalNeuralVoice &&
-            (NeuralTtsEngine.isAvailable(true) || NeuralTtsEngine.isAvailable(false))
-        if (tts == null && !neuralReady) {
+        if (tts == null) {
             onEngineError()
             onComplete()
             return

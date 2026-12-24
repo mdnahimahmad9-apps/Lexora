@@ -469,11 +469,12 @@ fun CoreSystemTabScreen(
                 CoreControlTileButton(Icons.Rounded.PlayArrow, tr(isBn, "সাউন্ড টেস্ট", "Audio Test"), false, palette, Modifier.weight(1f)) {
                     prefs.pausedUntilMs = 0L; pauseStatus = false
                     StudioChimeEngine.playChime(prefs.chimeStyle, prefs)
-                    MasterAudioPipeline.speak(
+                    com.lexora.app.voice.SmartMultilingualVoiceEngine.speak(
                         context = context,
                         tts = tts,
                         text = tr(isBn, "নেক্সোরা প্রিজম ওএস। কোর প্রস্তুত। জিরো-লিক কোর প্রস্তুত।", "Lexora Prism OS. Core ready. Zero-leak core ready."),
-                        prefs = prefs
+                        prefs = prefs,
+                        priority = com.lexora.app.voice.SpeakPriority.URGENT
                     )
                 }
             }
@@ -528,10 +529,11 @@ fun CoreSystemTabScreen(
                                 prefs.applyProfilePreset(prof)
                                 whisperOn = prefs.whisperNightMode
                                 if (prefs.profileVoiceConfirm) {
-                                    MasterAudioPipeline.speak(
+                                    com.lexora.app.voice.SmartMultilingualVoiceEngine.speak(
                                         context, tts,
                                         tr(isBn, "${label} প্রোফাইল চালু হয়েছে", "${label} profile active"),
-                                        prefs
+                                        prefs,
+                                        com.lexora.app.voice.SpeakPriority.URGENT
                                     )
                                 }
                             }

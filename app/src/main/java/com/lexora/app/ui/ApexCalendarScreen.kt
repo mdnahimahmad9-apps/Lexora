@@ -383,11 +383,13 @@ fun ApexCalendarScreen(
                         .clickable {
                             val ans = CalendarQuestionAnswerer.answer(context, questionText, defaultIsBn = isBn)
                             answerText = ans
-                            if (tts != null) {
-                                runCatching {
-                                    tts.speak(ans, TextToSpeech.QUEUE_FLUSH, null, "lexora_cal_qa")
-                                }
-                            }
+                            com.lexora.app.voice.SmartMultilingualVoiceEngine.speak(
+                                context,
+                                tts,
+                                ans,
+                                prefs,
+                                com.lexora.app.voice.SpeakPriority.URGENT
+                            )
                         }
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
