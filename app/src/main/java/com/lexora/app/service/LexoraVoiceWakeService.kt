@@ -870,13 +870,13 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
                 }
             }
             if (zonosReady) {
+                StudioChimeEngine.playChime(ChimeStyle.AERO_PING, prefs)
                 com.lexora.app.voice.zonos.ZonosNotificationEngine.speak(
                     context = applicationContext,
                     text = payload.text,
                     prefs = prefs,
                     priority = 100,
                     interrupt = true,
-                    chimeStyle = ChimeStyle.AERO_PING,
                     speedScale = prefs.speechRate,
                     onComplete = {
                         _wakeTelemetry.update {
@@ -884,7 +884,7 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
                         }
                         releaseShortWakeLock()
                     },
-                    onFallbackToSystemTts = fallbackToSystemTts
+                    onFallbackToSystemTts = { _ -> fallbackToSystemTts() }
                 )
             } else {
                 fallbackToSystemTts()
