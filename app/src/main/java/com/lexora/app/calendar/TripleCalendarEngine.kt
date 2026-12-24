@@ -671,6 +671,45 @@ object TripleCalendarEngine {
                 }
             }
 
+            // When the user configured a Gemini API key, read the calendar photo like a human
+            // (dual Bangla/Hijri months + red holiday cells + holiday legend) and store it offline.
+            if (GeminiCalendarVisionReader.hasApiKey(appCtx)) {
+                val visionResult = runCatching {
+                    kotlinx.coroutines.runBlocking {
+                        GeminiCalendarVisionReader.readCalendarBitmap(appCtx, safe)
+                    }
+                }.getOrNull()
+                if (visionResult is GeminiCalendarVisionReader.VisionResult.Success) {
+                    val month = visionResult.month
+                    val infos = month.toDayInfos()
+                    val overrides = month.toTripleOverrides()
+                    if (infos.isNotEmpty()) {
+                        runCatching {
+                            ApexCalendarEngine.write(appCtx, infos, ApexCalendarEngine.SOURCE_VERIFIED)
+                        }
+                        if (overrides.isNotEmpty()) {
+                            val mergedMap = LinkedHashMap<String, CustomDateOverride>(loadOverrides(appCtx))
+                            mergedMap.putAll(overrides)
+                            saveOverridesMap(appCtx, mergedMap)
+                        }
+                        val engName = ApexCalendarEngine.monthNameEn(month.engMonth)
+                        val bnLabel = month.bnMonths.joinToString(" • ")
+                        val arLabel = month.hijriMonths.joinToString(" • ")
+                        val holCount = infos.count { it.isHoliday }
+                        val report = CalendarOcrReport(
+                            detectedMonthName = listOf(engName, bnLabel, arLabel).filter { it.isNotBlank() }.joinToString(" • "),
+                            detectedYear = month.engYear,
+                            detectedMonthLength = month.engDaysInMonth,
+                            rawLinesPreview = "Gemini (${visionResult.modelUsed}): ${infos.size} days, $holCount holidays",
+                            matchedDates = infos.size
+                        )
+                        persistOcrSummary(appCtx, report, infos.size)
+                        mainHandler.post { onComplete(report) }
+                        return@execute
+                    }
+                }
+            }
+
             CalendarOcrUtils.recognizeLatin(appCtx, safe) { mlText ->
                 ocrExecutor.execute {
                     // Always run the Bangla+Arabic+English reader too, so a calendar
@@ -1608,30 +1647,50 @@ object TripleCalendarEngine {
             if (allX.size >= 2) (allX.last() - allX.first()) / 6 else 999
         }
 
+        val rowHeight = if (anchorRowCenters.size >= 2) {
+            (1 until anchorRowCenters.size)
+                .map { anchorRowCenters[it] - anchorRowCenters[it - 1] }
+                .filter { it > medianHeight }
+                .sorted()
+                .let { list -> if (list.isNotEmpty()) list[list.size / 2] else (medianHeight * 2.6) }
+        } else {
+            medianHeight * 2.6
+        }
+
         fun nearestAnchor(token: DigitToken): DigitToken? {
             if (anchorRows.isEmpty()) return null
+            // Prefer the anchor row whose vertical cell band contains the token:
+            // real Bangladeshi calendars place small Bangla/Arabic digits either to the
+            // right OR below (bottom-left / bottom-right) of the big English day number.
             var bestRow = -1
             var bestDy = Double.MAX_VALUE
             anchorRowCenters.forEachIndexed { idx, cy ->
-                val dy = abs(token.cy - cy)
-                if (dy < bestDy) {
-                    bestDy = dy
+                val signedDy = token.cy - cy
+                val inCellBand = signedDy >= -medianHeight * 1.1 && signedDy <= rowHeight * 0.85
+                val absDy = abs(signedDy)
+                if (inCellBand && absDy < bestDy) {
+                    bestDy = absDy
                     bestRow = idx
                 }
             }
-            if (bestRow < 0 || bestDy > medianHeight * 2.3) return null
+            if (bestRow < 0) {
+                anchorRowCenters.forEachIndexed { idx, cy ->
+                    val absDy = abs(token.cy - cy)
+                    if (absDy < bestDy) {
+                        bestDy = absDy
+                        bestRow = idx
+                    }
+                }
+                if (bestRow < 0 || bestDy > maxOf(medianHeight * 2.3, rowHeight * 0.85)) return null
+            }
             val row = anchorRows[bestRow].sortedBy { it.cx }
-            // Printed calendars put the big English day near the left of the cell and the
-            // small Bangla/Arabic days to its right. So the cell is the closest English day
-            // at or left of the small number (within one cell width), not simply the visually
-            // nearest anchor (which can wrongly pick the next day's English number).
             val preceding = row.lastOrNull { it.cx <= token.cx }
             if (preceding != null) {
                 val dx = token.cx - preceding.cx
                 if (dx <= cellWidth * 0.86) return preceding
             }
             val following = row.firstOrNull { it.cx > token.cx }
-            if (following != null && following.cx - token.cx <= cellWidth * 0.35) return following
+            if (following != null && following.cx - token.cx <= cellWidth * 0.48) return following
             return null
         }
 
@@ -1667,6 +1726,8 @@ object TripleCalendarEngine {
         }
 
         val out = LinkedHashMap<String, CustomDateOverride>()
+        // Do NOT force a single header month name across the whole English month:
+        // one English month contains two Bangla months and two Hijri months.
         for (anchor in anchors) {
             val engDay = anchor.value
             if (engDay !in 1..monthLen) continue
@@ -1681,10 +1742,10 @@ object TripleCalendarEngine {
             out[date.toString()] = CustomDateOverride(
                 isoDate = date.toString(),
                 bnDay = bnV,
-                bnMonth = if (bnV != null) bnMonthsBn[((bnMonthIdx?.minus(1)) ?: (bnM - 1)).coerceIn(0, 11)] else null,
+                bnMonth = if (bnV != null) bnMonthsBn[(bnM - 1).coerceIn(0, 11)] else null,
                 bnYear = if (bnV != null) (bnYearText ?: bnCalc.year) else null,
                 arDay = arV,
-                arMonth = if (arV != null) hijriMonthsBn[((arMonthIdx?.minus(1)) ?: (arM - 1)).coerceIn(0, 11)] else null,
+                arMonth = if (arV != null) hijriMonthsBn[(arM - 1).coerceIn(0, 11)] else null,
                 arYear = if (arV != null) (arYearText ?: arCalc.year) else null
             )
         }

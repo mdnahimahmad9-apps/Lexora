@@ -92,6 +92,17 @@ object LiteRtLmRouter {
         parseVision(raw).takeUnless { it.isEmpty() }
     }
 
+    /** Rich Tier-2 path returning full per-day dual-month & holiday data when a local Gemma Vision model is present. */
+    suspend fun readCalendarMonth(
+        context: Context,
+        bitmap: Bitmap
+    ): com.lexora.app.calendar.GeminiCalendarVisionReader.ParsedCalendarMonth? = withContext(Dispatchers.IO) {
+        if (!isAvailable(context)) return@withContext null
+        val raw = runCatching { generate(context.applicationContext, bitmap) }.getOrNull()
+        if (raw.isNullOrBlank()) return@withContext null
+        com.lexora.app.calendar.GeminiCalendarVisionReader.parseCalendarJson(raw, sourceLabel = "gemma_local")
+    }
+
     /** Joins day numbers as a Bangla digit run ("১ ২ ৩ ..."). */
     fun toBanglaDigitRun(days: List<Int>): String =
         days.joinToString(" ") { toBanglaNumber(it) }
@@ -202,13 +213,6 @@ object LiteRtLmRouter {
         "july", "august", "september", "october", "november", "december"
     )
 
-    private const val CALENDAR_PROMPT =
-        "You are a careful calendar reader. Look at this calendar page photo.\n" +
-            "Report ONLY what is printed. If a column is missing, return an empty list.\n" +
-            "Read the rows left to right, top to bottom, and give the Bangla day cells " +
-            "and the Hijri day cells in that same order.\n" +
-            "Answer with one JSON object and nothing else:\n" +
-            "{\"month\":\"<english month name>\",\"year\":<four digit year>," +
-            "\"bangla_days\":[<numbers>],\"hijri_days\":[<numbers>]}\n" +
-            "Do not invent numbers. Do not explain."
+    private val CALENDAR_PROMPT: String
+        get() = com.lexora.app.calendar.GeminiCalendarVisionReader.CALENDAR_VISION_PROMPT
 }

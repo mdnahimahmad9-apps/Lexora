@@ -45,13 +45,21 @@ object ApexCalendarEngine {
         val source: String
     )
 
-    private val BN_MONTHS = listOf(
+    val BN_MONTHS = listOf(
         "বৈশাখ", "জ্যৈষ্ঠ", "আষাঢ়", "শ্রাবণ", "ভাদ্র", "আশ্বিন",
         "কার্তিক", "অগ্রহায়ণ", "পৌষ", "মাঘ", "ফাল্গুন", "চৈত্র"
     )
-    private val BN_MONTHS_EN = listOf(
+    val BN_MONTHS_EN = listOf(
         "Boishakh", "Jyoishtho", "Asharh", "Srabon", "Bhadro", "Ashwin",
         "Kartik", "Ogrohayon", "Poush", "Magh", "Falgun", "Choitro"
+    )
+    val HIJRI_MONTHS_BN = listOf(
+        "মুহাররম", "সফর", "রবিউল আউয়াল", "রবিউস সানি", "জমাদিউল আউয়াল", "জমাদিউস সানি",
+        "রজব", "শাবান", "রমজান", "শাওয়াল", "জিলকদ", "জিলহজ"
+    )
+    val HIJRI_MONTHS_EN = listOf(
+        "Muharram", "Safar", "Rabi al-Awwal", "Rabi al-Thani", "Jumada al-Awwal", "Jumada al-Thani",
+        "Rajab", "Shaban", "Ramadan", "Shawwal", "Dhul Qadah", "Dhul Hijjah"
     )
     private val WEEKDAYS_BN = listOf("রবিবার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার")
     private val WEEKDAYS_EN = listOf("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
@@ -101,21 +109,39 @@ object ApexCalendarEngine {
 
     fun today(context: Context): DayInfo = day(context, Date())
 
+    fun banglaMonthIndexOf(name: String?): Int {
+        if (name.isNullOrBlank()) return -1
+        val n = name.trim()
+        BN_MONTHS.indexOfFirst { it == n }.takeIf { it >= 0 }?.let { return it }
+        BN_MONTHS_EN.indexOfFirst { it.equals(n, ignoreCase = true) }.takeIf { it >= 0 }?.let { return it }
+        return -1
+    }
+
+    fun hijriMonthIndexOf(name: String?): Int {
+        if (name.isNullOrBlank()) return -1
+        val n = name.trim()
+        HIJRI_MONTHS_BN.indexOfFirst { it == n }.takeIf { it >= 0 }?.let { return it }
+        HIJRI_MONTHS_EN.indexOfFirst { it.equals(n, ignoreCase = true) }.takeIf { it >= 0 }?.let { return it }
+        return -1
+    }
+
     fun holidaysInMonth(context: Context, year: Int, month: Int): Map<String, String> {
         val out = linkedMapOf<String, String>()
-        val cal = java.util.Calendar.getInstance()
-        cal.set(year, month, 1)
+        val prefix = String.format(Locale.US, "%04d-%02d-", year, month + 1)
         val h = helper(context)
         h.readableDatabase.use { db ->
             val c = db.query(
-                TABLE, arrayOf("gregorian_date", "holiday_name"), "is_holiday = 1", null, null, null, "gregorian_date"
+                TABLE,
+                arrayOf("gregorian_date", "holiday_name"),
+                "is_holiday = 1 AND gregorian_date LIKE ?",
+                arrayOf("$prefix%"),
+                null,
+                null,
+                "gregorian_date"
             )
             c.use {
                 while (it.moveToNext()) {
-                    val iso = it.getString(0)
-                    if (iso.startsWith(String.format(Locale.US, "%04d-%02d-", year, month + 1))) {
-                        out[iso] = it.getString(1) ?: ""
-                    }
+                    out[it.getString(0)] = it.getString(1) ?: ""
                 }
             }
         }
@@ -154,14 +180,20 @@ object ApexCalendarEngine {
         )
     }
 
-    /** Bangladesh Bangla calendar, 1425+ reform (5x31, 6x30, Falgun 29/30, Choitro 30). */
+    /**
+     * Bangladesh Bangla calendar, 2019 (1425+) reform:
+     * Boishakh–Bhadro = 31 days (5x31), Ashwin–Magh = 30 days (5x30),
+     * Falgun = 29 days (30 in a Gregorian leap year — which is startOfYear + 1!),
+     * Choitro = 30 days.
+     */
     fun banglaDate(gy: Int, gm: Int, gd: Int): Triple<Int, Int, Int> {
         val startOfYear = if (gm > 4 || (gm == 4 && gd >= 14)) gy else gy - 1
         val start = java.util.GregorianCalendar(startOfYear, java.util.Calendar.APRIL, 14).timeInMillis
         val now = java.util.GregorianCalendar(gy, gm - 1, gd).timeInMillis
-        val dayOfYear = ((now - start) / 86_400_000L).toInt() + 1
+        val dayOfYear = Math.round((now - start) / 86_400_000.0).toInt() + 1
         val banglaYear = startOfYear - 593
-        val leap = (banglaYear + 593) % 4 == 0
+        // Falgun falls in February–March of (startOfYear + 1).
+        val leap = java.util.GregorianCalendar().isLeapYear(startOfYear + 1)
         val lengths = intArrayOf(31, 31, 31, 31, 31, 30, 30, 30, 30, 30, if (leap) 30 else 29, 30)
         var remaining = dayOfYear
         for (i in lengths.indices) {
@@ -180,15 +212,45 @@ object ApexCalendarEngine {
         val d = cal.get(Calendar.DAY_OF_MONTH)
         val m = cal.get(Calendar.MONTH)
         val y = cal.get(Calendar.EXTENDED_YEAR)
-        val bnNames = listOf(
-            "মুহাররম", "সফর", "রবিউল আউয়াল", "রবিউস সানি", "জমাদিউল আউয়াল", "জমাদিউস সানি",
-            "রজব", "শাবান", "রমজান", "শাওয়াল", "জিলকদ", "জিলহজ"
-        )
-        val enNames = listOf(
-            "Muharram", "Safar", "Rabi al-Awwal", "Rabi al-Thani", "Jumada al-Awwal", "Jumada al-Thani",
-            "Rajab", "Shaban", "Ramadan", "Shawwal", "Dhul Qadah", "Dhul Hijjah"
-        )
-        return HijriDate(d, bnNames[m], enNames[m], y)
+        return HijriDate(d, HIJRI_MONTHS_BN[m], HIJRI_MONTHS_EN[m], y)
+    }
+
+    private fun readDayRow(base: DayInfo, c: android.database.Cursor): DayInfo {
+        val bnDay = c.getInt(c.getColumnIndexOrThrow("bangla_day"))
+        val bnMonthRaw = c.getString(c.getColumnIndexOrThrow("bangla_month"))
+        val bnYear = c.getInt(c.getColumnIndexOrThrow("bangla_year"))
+        val hijriDay = c.getInt(c.getColumnIndexOrThrow("hijri_day"))
+        val hijriMonthRaw = c.getString(c.getColumnIndexOrThrow("hijri_month"))
+        val hijriYear = c.getInt(c.getColumnIndexOrThrow("hijri_year"))
+        val holiday = c.getInt(c.getColumnIndexOrThrow("is_holiday")) == 1
+        val holidayName = c.getString(c.getColumnIndexOrThrow("holiday_name"))
+        val source = c.getString(c.getColumnIndexOrThrow("source")) ?: SOURCE_CALCULATED
+
+        val bnIdx = banglaMonthIndexOf(bnMonthRaw)
+        val hijIdx = hijriMonthIndexOf(hijriMonthRaw)
+
+        // Preserve verified user-confirmed Bangla and Hijri dates verbatim instead of overwriting with compute().
+        return if (source == SOURCE_VERIFIED) {
+            base.copy(
+                banglaDay = if (bnDay in 1..31) bnDay else base.banglaDay,
+                banglaMonth = if (bnIdx >= 0) BN_MONTHS[bnIdx] else (bnMonthRaw?.takeIf { it.isNotBlank() } ?: base.banglaMonth),
+                banglaMonthEn = if (bnIdx >= 0) BN_MONTHS_EN[bnIdx] else base.banglaMonthEn,
+                banglaYear = if (bnYear in 1300..1600) bnYear else base.banglaYear,
+                hijriDay = if (hijriDay in 1..30) hijriDay else base.hijriDay,
+                hijriMonth = if (hijIdx >= 0) HIJRI_MONTHS_BN[hijIdx] else (hijriMonthRaw?.takeIf { it.isNotBlank() } ?: base.hijriMonth),
+                hijriMonthEn = if (hijIdx >= 0) HIJRI_MONTHS_EN[hijIdx] else base.hijriMonthEn,
+                hijriYear = if (hijriYear in 1300..1600) hijriYear else base.hijriYear,
+                isHoliday = holiday,
+                holidayName = holidayName,
+                source = source
+            )
+        } else {
+            base.copy(
+                isHoliday = holiday,
+                holidayName = holidayName,
+                source = source
+            )
+        }
     }
 
     private fun readCached(context: Context, iso: String): DayInfo? {
@@ -198,23 +260,24 @@ object ApexCalendarEngine {
             c.use {
                 if (!it.moveToFirst()) return null
                 val base = compute(SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso) ?: Date())
-                val holiday = it.getInt(it.getColumnIndexOrThrow("is_holiday")) == 1
-                return base.copy(
-                    isHoliday = holiday,
-                    holidayName = it.getString(it.getColumnIndexOrThrow("holiday_name")),
-                    source = it.getString(it.getColumnIndexOrThrow("source")) ?: SOURCE_CALCULATED
-                )
+                return readDayRow(base, it)
             }
         }
     }
 
-    /** Writes verified (or computed) rows. Verified rows are never overwritten by the scanner. */
+    /** Writes verified (or computed) rows. Verified rows are never overwritten by SOURCE_CALCULATED. */
     fun write(context: Context, days: List<DayInfo>, source: String) {
         val h = helper(context)
         h.writableDatabase.use { db ->
             db.beginTransaction()
             try {
                 for (d in days) {
+                    if (source != SOURCE_VERIFIED) {
+                        val existing = db.query(
+                            TABLE, arrayOf("source"), "gregorian_date = ?", arrayOf(d.isoDate), null, null, null
+                        ).use { cur -> if (cur.moveToFirst()) cur.getString(0) else null }
+                        if (existing == SOURCE_VERIFIED) continue
+                    }
                     val values = ContentValues().apply {
                         put("gregorian_date", d.isoDate)
                         put("bangla_day", d.banglaDay)
@@ -241,6 +304,28 @@ object ApexCalendarEngine {
         val iso = isoOf(date)
         val row = runCatching { readCached(context, iso) }.getOrNull() ?: return null
         return row.takeIf { it.source == SOURCE_VERIFIED }
+    }
+
+    /** Reads all days in a Gregorian month, preferring verified SQLite rows over computed dates. */
+    fun monthDays(context: Context, year: Int, month: Int): List<DayInfo> {
+        val baseList = monthDays(year, month)
+        val prefix = String.format(Locale.US, "%04d-%02d-", year, month + 1)
+        val byIso = HashMap<String, DayInfo>(baseList.size)
+        baseList.forEach { byIso[it.isoDate] = it }
+        runCatching {
+            helper(context).readableDatabase.use { db ->
+                db.query(
+                    TABLE, null, "gregorian_date LIKE ?", arrayOf("$prefix%"), null, null, "gregorian_date"
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        val iso = c.getString(c.getColumnIndexOrThrow("gregorian_date"))
+                        val base = byIso[iso] ?: continue
+                        byIso[iso] = readDayRow(base, c)
+                    }
+                }
+            }
+        }
+        return baseList.map { byIso[it.isoDate] ?: it }
     }
 
     /** Hijri day, month index (1..12) and year for one date, computed on device. */

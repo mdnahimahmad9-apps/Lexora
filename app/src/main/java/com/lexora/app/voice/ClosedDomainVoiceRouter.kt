@@ -187,6 +187,32 @@ object ClosedDomainVoiceRouter {
         val lower = cleaned.lowercase(Locale.ENGLISH)
         if (externalBlockTerms.any { lower.contains(it) }) return null
 
+        val lowerClean = cleaned.lowercase(Locale.ENGLISH)
+        val looksLikeCalendarQa = listOf(
+            "ছুটি", "বন্ধ", "holiday", "vacation", "leave", "off day",
+            "কোন মাস", "কোন কোন মাস", "চলছে", "which month", "what month",
+            "আগামীকাল", "কালকে", "গতকাল", "পরশু", "tomorrow", "yesterday",
+            "তারিখ", "date", "tarikh", "কী বার", "কি বার", "কোন বার", "weekday",
+            "কত দিন", "কয় দিন", "কয় দিন", "how many days", "days in",
+            "বাংলা", "বঙ্গাব্দ", "bangla", "আরবি", "আরবী", "হিজরি", "হিজরী", "hijri",
+            "ইংরেজি", "english", "ক্যালেন্ডার", "calendar"
+        ).any { lowerClean.contains(it) } &&
+            !listOf("নামাজ", "ফজর", "যোহর", "আসর", "মাগরিব", "ইশা", "prayer", "সেহরি", "ইফতার", "রমজান", "sehri", "iftar", "ramadan")
+                .any { lowerClean.contains(it) }
+
+        val hasSpecificDateOrRichQuery = looksLikeCalendarQa && (
+            Regex("[0-9০-৯]{1,2}\\s*(তারিখ|তারিখে|তারিখের|st|nd|rd|th|/|-|জানু|ফেব্রু|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টে|অক্টো|নভে|ডিসে|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)").containsMatchIn(lowerClean) ||
+            listOf("ছুটি", "বন্ধ", "holiday", "vacation", "কোন মাস", "কোন কোন মাস", "চলছে", "which month", "আগামীকাল", "কালকে", "গতকাল", "পরশু", "tomorrow", "yesterday", "আগামী", "next").any { lowerClean.contains(it) }
+        )
+
+        if (hasSpecificDateOrRichQuery) {
+            val queryHasBangla = cleaned.any { it in '\u0980'..'\u09FF' }
+            val queryHasLatin = cleaned.any { it in 'A'..'Z' || it in 'a'..'z' }
+            val isBn = if (queryHasBangla) true else if (queryHasLatin) false else (LexoraPrefs(context.applicationContext).appLanguage == "bn")
+            val msg = com.lexora.app.calendar.CalendarQuestionAnswerer.answer(context.applicationContext, cleaned, defaultIsBn = isBn)
+            return VoiceAnswerPayload(msg, isBn, VoiceSlot.CAL_ALL)
+        }
+
         val directSlot = classifySpokenText(cleaned, requireWakeWord = false)
         if (directSlot != null) {
             // Reply in the language of the question: Bangla question gets Bangla answer.

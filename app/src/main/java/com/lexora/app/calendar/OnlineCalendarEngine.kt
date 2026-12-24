@@ -119,13 +119,17 @@ object OnlineCalendarEngine {
         val javaDate = java.util.Date.from(date.atStartOfDay(ZoneId.systemDefault()).toInstant())
         val verified = ApexCalendarEngine.verified(context.applicationContext, javaDate)
             ?: return loadCache(context.applicationContext)[date.toString()]
+        val bnIdx = ApexCalendarEngine.banglaMonthIndexOf(verified.banglaMonth)
+            .let { if (it >= 0) it + 1 else ApexCalendarEngine.banglaParts(javaDate).second }
+        val arIdx = ApexCalendarEngine.hijriMonthIndexOf(verified.hijriMonth)
+            .let { if (it >= 0) it + 1 else ApexCalendarEngine.hijriParts(javaDate).second }
         return OnlineDate(
             isoDate = date.toString(),
             bnDay = verified.banglaDay,
-            bnMonthIndex = ApexCalendarEngine.banglaParts(javaDate).second,
+            bnMonthIndex = bnIdx,
             bnYear = verified.banglaYear,
             arDay = verified.hijriDay,
-            arMonthIndex = ApexCalendarEngine.hijriParts(javaDate).second,
+            arMonthIndex = arIdx,
             arYear = verified.hijriYear,
             fetchedAt = System.currentTimeMillis()
         )
