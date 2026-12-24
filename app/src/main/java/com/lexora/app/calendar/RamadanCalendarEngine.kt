@@ -405,8 +405,8 @@ object RamadanCalendarEngine {
                 val month = idx + 1
                 val after = line.substringAfter(bnMonth).trim()
                 val before = line.substringBefore(bnMonth).trim()
-                val dayAfter = Regex("^(\\d{1,2})").find(after)?.groupValues?.get(1)?.toIntOrNull()
-                val beforeNums = Regex("(\\d{1,2})").findAll(before).mapNotNull { it.value.toIntOrNull() }.toList()
+                val dayAfter = Regex("^(\\d{1,2})(?![\\d:.])").find(after)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..31 }
+                val beforeNums = Regex("\\b(\\d{1,2})\\b").findAll(before).mapNotNull { it.value.toIntOrNull() }.toList()
                 val dayBefore = beforeNums.lastOrNull { it in 1..31 }
                 val day = dayAfter ?: dayBefore
                 if (day != null) {
