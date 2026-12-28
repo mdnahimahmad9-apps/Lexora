@@ -1149,28 +1149,6 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
             }
             queued.forEach { q -> voiceDispatchQueue.addLast(q) }
             if (queued.isNotEmpty()) dispatchNextVoiceJob()
-        } else if (neuralBnReady || neuralEnReady) {
-            isTtsReady = true
-            liveTtsReady = true
-            liveTtsEnginePkg = "Lexora Neural VITS (Offline)"
-            liveBanglaSupported = neuralBnReady
-            val diag = buildReadyDiagnostic()
-            prefs.lastDiagnosticMsg = diag
-            LexoraStateHub.updateTelemetry {
-                it.copy(
-                    ttsReady = true,
-                    ttsEnginePkg = liveTtsEnginePkg,
-                    banglaSupported = liveBanglaSupported,
-                    diagMsg = diag
-                )
-            }
-            val queued = synchronized(pendingLock) {
-                val copy = pendingSpeech.toList()
-                pendingSpeech.clear()
-                copy
-            }
-            queued.forEach { q -> voiceDispatchQueue.addLast(q) }
-            if (queued.isNotEmpty()) dispatchNextVoiceJob()
         } else {
             isTtsReady = false
             liveTtsReady = false
