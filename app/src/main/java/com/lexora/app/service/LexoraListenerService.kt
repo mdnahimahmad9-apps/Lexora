@@ -63,9 +63,7 @@ import com.lexora.app.engine.SpeechSegment
 import com.lexora.app.engine.StudioChimeEngine
 import com.lexora.app.device.MemoryGuard
 import com.lexora.app.security.AntiTheftManager
-import com.lexora.app.voice.NeuralTtsEngine
 import com.lexora.app.voice.TtsLanguageRouter
-import com.lexora.app.voice.zonos.ZonosNotificationEngine
 import com.lexora.app.widget.LexoraWidgetProvider
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -599,7 +597,6 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
 
         StudioChimeEngine.warmupCache()
         MemoryGuard.install(applicationContext)
-        ZonosNotificationEngine.registerSettingsObserver(applicationContext)
         setupMediaSessionAnchor()
         initTtsEngine(force = true)
         ensureSystemMonitorsRegistered()
@@ -820,7 +817,6 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
             isDispatchingVoice = false
         }
         MasterAudioPipeline.stopAll(tts)
-        ZonosNotificationEngine.stopAll()
         finishSpeechCleanup()
     }
 
@@ -854,8 +850,8 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
         if (!force && isTtsInitializing && (now - ttsInitStartedAtMs) < 5000L) return
         isTtsInitializing = true
         ttsInitStartedAtMs = now
-        isTtsReady = NeuralTtsEngine.isAvailable(true) || NeuralTtsEngine.isAvailable(false)
-        liveTtsReady = isTtsReady
+        isTtsReady = false
+        liveTtsReady = false
         LexoraStateHub.updateTelemetry { it.copy(ttsReady = isTtsReady) }
         runCatching { tts?.shutdown() }
         tts = TextToSpeech(applicationContext, this)
@@ -1119,20 +1115,18 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
 
     override fun onInit(status: Int) {
         isTtsInitializing = false
-        val neuralBnReady = prefs.useInternalNeuralVoice && NeuralTtsEngine.isAvailable(true)
-        val neuralEnReady = prefs.useInternalNeuralVoice && NeuralTtsEngine.isAvailable(false)
 
         if (status == TextToSpeech.SUCCESS) {
             isTtsReady = true
             liveTtsReady = true
             defaultSystemLocale = tts?.voice?.locale ?: Locale.getDefault()
             val sysPkg = tts?.defaultEngine ?: "System TTS"
-            liveTtsEnginePkg = if (neuralBnReady || neuralEnReady) "Neural VITS + $sysPkg" else sysPkg
+            liveTtsEnginePkg = sysPkg
             val bnLocale = Locale.forLanguageTag("bn-BD")
             val sysBn = runCatching {
                 tts?.isLanguageAvailable(bnLocale) ?: TextToSpeech.LANG_NOT_SUPPORTED
             }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED) >= TextToSpeech.LANG_AVAILABLE
-            liveBanglaSupported = sysBn || neuralBnReady
+            liveBanglaSupported = sysBn
 
             if (tts?.language == null) {
                 runCatching { tts?.language = defaultSystemLocale }
@@ -1588,7 +1582,7 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
     ) {
         if (text.isBlank()) return
 
-        val bnReady = liveBanglaSupported || NeuralTtsEngine.isAvailable(true)
+        val bnReady = liveBanglaSupported
         val useMixedSegments = prefs.autoBilingualVoice &&
             bnReady &&
             segments.size > 1 &&
@@ -1625,11 +1619,7 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
             )
         }
 
-        val neuralCapable = prefs.useInternalNeuralVoice &&
-            (NeuralTtsEngine.isAvailable(true) || NeuralTtsEngine.isAvailable(false))
-        val zonosCapable = TtsLanguageRouter.useZonosVoice(applicationContext, prefs)
-
-        if (!isTtsReady && !neuralCapable && !zonosCapable) {
+        if (!isTtsReady) {
             synchronized(pendingLock) {
                 jobsToQueue.forEach { q ->
                     if (pendingSpeech.size < 16) {
@@ -1770,28 +1760,6 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
             )
         }
 
-        if (TtsLanguageRouter.useZonosVoice(applicationContext, prefs)) {
-            if (chime != ChimeStyle.OFF) {
-                runCatching { StudioChimeEngine.playChime(chime, prefs) }
-            }
-            ZonosNotificationEngine.speak(
-                context = applicationContext,
-                text = q.text,
-                prefs = prefs,
-                priority = q.priority,
-                speedScale = effectiveRate,
-                interrupt = q.priority >= 95,
-                onStart = onSpeechStart,
-                onComplete = onSpeechComplete,
-                onFallbackToSystemTts = { reason ->
-                    updateDiag("ZONOS Fallback (${reason.name}) — System TTS")
-                    // Avoid double chime on fallback if already played above.
-                    speakWithSystemTts(ChimeStyle.OFF)
-                }
-            )
-            return
-        }
-
         speakWithSystemTts(chime)
     }
 
@@ -1800,7 +1768,7 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
         if (prefs.getActiveScheduleNow() != null || isQuietHoursActive()) return
         if (prefs.respectSystemDnd && isSystemDndActive()) return
 
-        val bnReady = liveBanglaSupported || NeuralTtsEngine.isAvailable(true)
+        val bnReady = liveBanglaSupported
         val useBangla = prefs.appLanguage == "bn" && bnReady && !bnMessage.isNullOrBlank()
         val finalMsg = if (useBangla) bnMessage!! else enMessage
         mainHandler.post {
@@ -1941,7 +1909,7 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
         return if (activeSchedule != null) {
             "Running 24/7 • Voice Off (${activeSchedule.label} until ${LexoraPrefs.formatTime12h(activeSchedule.endHour, activeSchedule.endMinute)})"
         } else if (isTtsReady) {
-            "OS-Apex Ready • Zonos3 / System TTS + Gapless Oboe"
+            "OS-Apex Ready • System TTS + Gapless Oboe"
         } else {
             "Listener Connected • Warming Voice Engine"
         }
@@ -2342,8 +2310,6 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
         sensorManager.unregisterListener(this)
         runCatching { mediaSession?.release() }
         runCatching { notificationExecutor.shutdownNow() }
-        ZonosNotificationEngine.unregisterSettingsObserver(applicationContext)
-        ZonosNotificationEngine.stopAndRelease()
         MasterAudioPipeline.stopAll(tts)
         runCatching { tts?.shutdown() }
         wakeHoldCount.set(0)

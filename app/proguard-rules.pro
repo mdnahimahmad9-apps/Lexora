@@ -29,17 +29,8 @@
 -keepclasseswithmembernames,includedescriptorclasses class com.lexora.app.voice.NativeWakeBridge {
     native <methods>;
 }
--keepclasseswithmembernames,includedescriptorclasses class com.lexora.app.voice.zonos.ZonosNativeBridge {
-    native <methods>;
-}
--keep interface com.lexora.app.voice.zonos.ZonosNativeBridge$SynthesisCallback {
-    *;
-}
--keep class * implements com.lexora.app.voice.zonos.ZonosNativeBridge$SynthesisCallback {
-    public boolean onPcmChunk(short[], int);
-}
 
-# Keep Sherpa-ONNX (Neural TTS, KWS, Silero VAD, 3D-Speaker & Streaming ASR)
+# Keep Sherpa-ONNX (KWS, Silero VAD, 3D-Speaker & Streaming ASR)
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keepclassmembers class com.k2fsa.sherpa.onnx.** { *; }
 

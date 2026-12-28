@@ -4,12 +4,10 @@ import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import com.lexora.app.data.LexoraPrefs
-import com.lexora.app.voice.zonos.ZonosNotificationEngine
 import java.util.Locale
 
 enum class SpeechRoute {
-    SYSTEM_TTS,
-    ZONOS3_MINI
+    SYSTEM_TTS
 }
 
 /**
@@ -19,9 +17,7 @@ enum class SpeechRoute {
  * 1. Bangla script text is spoken in Bangla.
  * 2. Arabic script text is spoken in Arabic.
  * 3. Every other text is spoken in English.
- * 4. By default the phone's own System TTS voice is used. When the user turns ON
- *    the ZONOS3-Mini toggle and all 3 GGUF models are verified, speech routes
- *    through [ZonosNotificationEngine] with automatic fallback to System TTS.
+ * 4. Speech always uses the phone's own System TTS voice selected in Android settings.
  */
 object TtsLanguageRouter {
 
@@ -41,25 +37,12 @@ object TtsLanguageRouter {
         }
     }
 
-    /**
-     * True when speech should route through the opt-in unified ZONOS3-Mini engine
-     * (1 cloned System TTS voice for EN / BN / AR). Returns false when toggled off
-     * or when the GGUF models are missing/unverified.
-     */
-    fun useZonosVoice(context: Context, prefs: LexoraPrefs): Boolean =
-        ZonosNotificationEngine.isReadyToRoute(context, prefs)
+    @Suppress("UNUSED_PARAMETER")
+    fun useZonosVoice(context: Context, prefs: LexoraPrefs): Boolean = false
 
-    /**
-     * Resolves the active speech route, preserving Android System TTS whenever
-     * ZONOS3-Mini is off or not ready.
-     */
-    fun resolveSpeechRoute(context: Context, prefs: LexoraPrefs): SpeechRoute =
-        if (useZonosVoice(context, prefs)) SpeechRoute.ZONOS3_MINI else SpeechRoute.SYSTEM_TTS
+    @Suppress("UNUSED_PARAMETER")
+    fun resolveSpeechRoute(context: Context, prefs: LexoraPrefs): SpeechRoute = SpeechRoute.SYSTEM_TTS
 
-    /**
-     * Legacy per-language Piper VITS neural voice remains OFF so System TTS stays
-     * the sole fallback/default when ZONOS3-Mini is not active.
-     */
     @Suppress("UNUSED_PARAMETER")
     fun useInternalVoice(prefs: LexoraPrefs, lang: String): Boolean = false
 

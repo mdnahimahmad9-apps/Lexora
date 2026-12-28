@@ -39,7 +39,6 @@ import com.lexora.app.engine.StudioChimeEngine
 import com.lexora.app.security.AntiTheftManager
 import com.lexora.app.voice.ClosedDomainVoiceRouter
 import com.lexora.app.voice.NativeWakeBridge
-import com.lexora.app.voice.NeuralTtsEngine
 import com.lexora.app.voice.OwnerVoiceBiometricEngine
 import com.lexora.app.voice.SherpaAssetModelManager
 import com.lexora.app.voice.TtsLanguageRouter
@@ -818,9 +817,8 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
 
     private fun speakInstantPayload(payload: VoiceAnswerPayload) {
         val resolvedLang = TtsLanguageRouter.resolveLanguage(prefs, payload.text, payload.isBangla)
-        val zonosReady = TtsLanguageRouter.useZonosVoice(applicationContext, prefs)
         val engine = tts
-        if (!zonosReady && (!ttsReady || engine == null)) {
+        if (!ttsReady || engine == null) {
             releaseShortWakeLock()
             return
         }
@@ -828,67 +826,38 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
         mainHandler.post {
             _wakeTelemetry.update { it.copy(state = WakeState.SPEAKING) }
             val locale = TtsLanguageRouter.localeFor(resolvedLang)
-            val fallbackToSystemTts: () -> Unit = {
-                if (engine != null && ttsReady) {
-                    val picked = TtsLanguageRouter.pickSelectedVoice(engine, prefs, resolvedLang)
-                    runCatching {
-                        if (picked != null) {
-                            engine.voice = picked
-                        } else {
-                            val currentVoiceLang = engine.voice?.locale?.language
-                            if (currentVoiceLang == null || !currentVoiceLang.equals(locale.language, ignoreCase = true)) {
-                                engine.language = locale
-                            }
-                        }
-                        engine.setSpeechRate(prefs.speechRate)
-                        engine.setPitch(prefs.speechPitch)
-                    }
-                    MasterAudioPipeline.speak(
-                        context = applicationContext,
-                        tts = engine,
-                        text = payload.text,
-                        prefs = prefs,
-                        priority = 100,
-                        chimeStyle = ChimeStyle.AERO_PING,
-                        effectiveRate = prefs.speechRate,
-                        effectiveLocaleTag = locale.toLanguageTag(),
-                        onComplete = {
-                            _wakeTelemetry.update {
-                                it.copy(state = if (loopRunning.get()) WakeState.LISTENING else WakeState.STOPPED)
-                            }
-                            releaseShortWakeLock()
-                        },
-                        onEngineError = {
-                            releaseShortWakeLock()
-                        }
-                    )
+            val picked = TtsLanguageRouter.pickSelectedVoice(engine, prefs, resolvedLang)
+            runCatching {
+                if (picked != null) {
+                    engine.voice = picked
                 } else {
+                    val currentVoiceLang = engine.voice?.locale?.language
+                    if (currentVoiceLang == null || !currentVoiceLang.equals(locale.language, ignoreCase = true)) {
+                        engine.language = locale
+                    }
+                }
+                engine.setSpeechRate(prefs.speechRate)
+                engine.setPitch(prefs.speechPitch)
+            }
+            MasterAudioPipeline.speak(
+                context = applicationContext,
+                tts = engine,
+                text = payload.text,
+                prefs = prefs,
+                priority = 100,
+                chimeStyle = ChimeStyle.AERO_PING,
+                effectiveRate = prefs.speechRate,
+                effectiveLocaleTag = locale.toLanguageTag(),
+                onComplete = {
                     _wakeTelemetry.update {
                         it.copy(state = if (loopRunning.get()) WakeState.LISTENING else WakeState.STOPPED)
                     }
                     releaseShortWakeLock()
+                },
+                onEngineError = {
+                    releaseShortWakeLock()
                 }
-            }
-            if (zonosReady) {
-                StudioChimeEngine.playChime(ChimeStyle.AERO_PING, prefs)
-                com.lexora.app.voice.zonos.ZonosNotificationEngine.speak(
-                    context = applicationContext,
-                    text = payload.text,
-                    prefs = prefs,
-                    priority = 100,
-                    interrupt = true,
-                    speedScale = prefs.speechRate,
-                    onComplete = {
-                        _wakeTelemetry.update {
-                            it.copy(state = if (loopRunning.get()) WakeState.LISTENING else WakeState.STOPPED)
-                        }
-                        releaseShortWakeLock()
-                    },
-                    onFallbackToSystemTts = { _ -> fallbackToSystemTts() }
-                )
-            } else {
-                fallbackToSystemTts()
-            }
+            )
         }
     }
 

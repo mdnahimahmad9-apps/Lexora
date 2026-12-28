@@ -22,7 +22,6 @@ import android.util.LruCache
 import com.lexora.app.data.LexoraPrefs
 import com.lexora.app.data.MediaBehavior
 import com.lexora.app.security.LexoraHardwareCrypto
-import com.lexora.app.voice.NeuralTtsEngine
 import com.lexora.app.voice.TtsLanguageRouter
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -298,7 +297,6 @@ object MasterAudioPipeline {
         stopRequested.set(true)
         flushQueue()
         NativeAudioBridge.stopNative()
-        runCatching { com.lexora.app.voice.zonos.ZonosNotificationEngine.cancelPlayback() }
         activePlayLatch?.countDown()
         runCatching { tts?.stop() }
         runCatching {
@@ -429,25 +427,6 @@ object MasterAudioPipeline {
             loadPersistentClip(context, cacheKey)?.let { loaded ->
                 rawClipCache.put(cacheKey, loaded)
                 return loaded to false
-            }
-        }
-
-        if (preferNeural && !stopRequested.get()) {
-            val neuralPcm = NeuralTtsEngine.synthesizeToMonoShorts(
-                context = context,
-                text = chunkText,
-                lang = resolvedLang,
-                speed = effectiveRate
-            )
-            if (neuralPcm != null && neuralPcm.second.isNotEmpty() && !stopRequested.get()) {
-                val parsed = RawWav(neuralPcm.first, neuralPcm.second)
-                if (canRamCache && parsed.monoShorts.size <= 48000 * 6) {
-                    rawClipCache.put(cacheKey, parsed)
-                }
-                if (canPersistDisk && parsed.monoShorts.size <= 48000 * 4) {
-                    savePersistentClip(context, cacheKey, parsed)
-                }
-                return parsed to false
             }
         }
 
