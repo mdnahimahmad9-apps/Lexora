@@ -22,7 +22,6 @@ import android.util.LruCache
 import com.lexora.app.data.LexoraPrefs
 import com.lexora.app.data.MediaBehavior
 import com.lexora.app.security.LexoraHardwareCrypto
-import com.lexora.app.voice.TtsLanguageRouter
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileDescriptor
@@ -388,12 +387,9 @@ object MasterAudioPipeline {
         text: String,
         prefs: LexoraPrefs,
         effectiveRate: Float,
-        effectiveLocaleTag: String,
-        isNeural: Boolean
+        effectiveLocaleTag: String
     ): String {
-        val textLang = TtsLanguageRouter.resolveLanguage(prefs, text)
-        val pickedName = TtsLanguageRouter.pickSelectedVoice(tts, prefs, textLang)?.name
-        val engineTag = if (isNeural) "neural_vits" else (pickedName ?: runCatching { tts?.voice?.name }.getOrNull() ?: "sys")
+        val engineTag = runCatching { tts?.voice?.name }.getOrNull() ?: "sys"
         val locTag = effectiveLocaleTag.ifEmpty {
             runCatching { tts?.voice?.locale?.toLanguageTag() }.getOrNull() ?: ""
         }
@@ -411,13 +407,9 @@ object MasterAudioPipeline {
         val hasSensitiveDigits = sensitiveDigitsRegex.containsMatchIn(chunkText)
         val canRamCache = chunkText.length <= 95 && !hasSensitiveDigits
         val canPersistDisk = chunkText.length <= 72 && !hasSensitiveDigits && !prefs.privacyOnLockScreen
-        val isBanglaChunk = chunkText.any { it in '\u0980'..'\u09FF' } ||
-            effectiveLocaleTag.startsWith("bn", ignoreCase = true)
-        val resolvedLang = TtsLanguageRouter.resolveLanguage(prefs, chunkText, isBanglaChunk)
-        val preferNeural = TtsLanguageRouter.useInternalVoice(prefs, resolvedLang)
 
         val cacheKey = if (canRamCache) {
-            buildRawCacheKey(tts, chunkText, prefs, effectiveRate, effectiveLocaleTag, preferNeural)
+            buildRawCacheKey(tts, chunkText, prefs, effectiveRate, effectiveLocaleTag)
         } else ""
 
         if (canRamCache) {
@@ -432,7 +424,6 @@ object MasterAudioPipeline {
 
         if (tts == null) return null to true
         val (wavBytes, err) = synchronized(ttsSynthLock) {
-            applyChunkLocale(tts, prefs, chunkText, resolvedLang)
             synthesizeWavBytes(tts, chunkText, context.cacheDir)
         }
         if (wavBytes != null && wavBytes.size > 64 && !stopRequested.get()) {
@@ -448,39 +439,6 @@ object MasterAudioPipeline {
             }
         }
         return null to err
-    }
-
-    private fun applyChunkLocale(
-        tts: TextToSpeech,
-        prefs: LexoraPrefs,
-        chunkText: String,
-        resolvedLang: String
-    ) {
-        // The app uses ONLY the phone's own TTS voice. We never pick an
-        // in-app voice and never switch to a different voice unless the
-        // current one cannot speak the target language at all.
-        val picked = TtsLanguageRouter.pickSelectedVoice(tts, prefs, resolvedLang)
-        if (picked != null) {
-            val currentName = runCatching { tts.voice?.name }.getOrNull()
-            if (currentName != picked.name) runCatching { tts.voice = picked }
-            return
-        }
-        // Keep the user's chosen voice when it already speaks this language.
-        val desired = TtsLanguageRouter.localeFor(resolvedLang)
-        val currentVoiceLang = runCatching { tts.voice?.locale?.language }.getOrNull()
-        if (currentVoiceLang != null && currentVoiceLang.equals(desired.language, ignoreCase = true)) {
-            return
-        }
-        // Otherwise fall back to the phone's default voice for that language.
-        val currentLang = runCatching { tts.voice?.locale?.language }.getOrNull()
-            ?: runCatching { Locale.getDefault().language }.getOrNull()
-        if (currentLang.equals(desired.language, ignoreCase = true)) return
-        runCatching {
-            val avail = tts.isLanguageAvailable(desired)
-            if (avail >= TextToSpeech.LANG_AVAILABLE) {
-                tts.language = desired
-            }
-        }
     }
 
     private fun splitIntoPipelinedSentences(text: String): List<String> {
@@ -815,8 +773,6 @@ object MasterAudioPipeline {
         streamType: Int
     ): PlaybackOutcome {
         val tts = job.tts ?: return PlaybackOutcome(false, true)
-        val directLang = TtsLanguageRouter.resolveLanguage(job.prefs, job.text)
-        applyChunkLocale(tts, job.prefs, job.text, directLang)
         val savedVol = am.getStreamVolume(streamType)
         val maxVol = am.getStreamMaxVolume(streamType)
         var volOverridden = false

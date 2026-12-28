@@ -63,7 +63,6 @@ import com.lexora.app.engine.SpeechSegment
 import com.lexora.app.engine.StudioChimeEngine
 import com.lexora.app.device.MemoryGuard
 import com.lexora.app.security.AntiTheftManager
-import com.lexora.app.voice.TtsLanguageRouter
 import com.lexora.app.widget.LexoraWidgetProvider
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -1555,47 +1554,24 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
         volumeMultiplier: Float = 1.0f,
         speedMultiplier: Float = 1.0f,
         forceWhisper: Boolean = false,
-        segments: List<SpeechSegment> = emptyList(),
+        @Suppress("UNUSED_PARAMETER") segments: List<SpeechSegment> = emptyList(),
         alreadyRetried: Boolean = false
     ) {
         if (text.isBlank()) return
 
-        val bnReady = liveBanglaSupported
-        val useMixedSegments = prefs.autoBilingualVoice &&
-            bnReady &&
-            segments.size > 1 &&
-            segments.any { it.isBangla } &&
-            segments.any { !it.isBangla }
-
-        val jobsToQueue = if (useMixedSegments) {
-            segments.mapIndexed { idx, seg ->
-                QueuedSpeech(
-                    text = seg.text,
-                    isBangla = seg.isBangla,
-                    categoryTag = categoryTag,
-                    priority = priority,
-                    volumeMult = volumeMultiplier,
-                    speedMult = speedMultiplier,
-                    forceWhisper = forceWhisper,
-                    playChime = (idx == 0),
-                    alreadyRetried = alreadyRetried
-                )
-            }
-        } else {
-            listOf(
-                QueuedSpeech(
-                    text = text,
-                    isBangla = isBangla,
-                    categoryTag = categoryTag,
-                    priority = priority,
-                    volumeMult = volumeMultiplier,
-                    speedMult = speedMultiplier,
-                    forceWhisper = forceWhisper,
-                    playChime = true,
-                    alreadyRetried = alreadyRetried
-                )
+        val jobsToQueue = listOf(
+            QueuedSpeech(
+                text = text,
+                isBangla = isBangla,
+                categoryTag = categoryTag,
+                priority = priority,
+                volumeMult = volumeMultiplier,
+                speedMult = speedMultiplier,
+                forceWhisper = forceWhisper,
+                playChime = true,
+                alreadyRetried = alreadyRetried
             )
-        }
+        )
 
         if (!isTtsReady) {
             synchronized(pendingLock) {
@@ -1649,23 +1625,8 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
 
         val engine = tts
         var effectiveRate = (prefs.speechRate * q.speedMult).coerceIn(0.5f, 2.5f)
-        val resolvedLang = TtsLanguageRouter.resolveLanguage(prefs, q.text, q.isBangla)
-        var effectiveLocaleTag = TtsLanguageRouter.localeTagFor(resolvedLang)
 
         if (engine != null) {
-            val targetLocale = TtsLanguageRouter.localeFor(resolvedLang)
-            val targetReady = runCatching {
-                engine.isLanguageAvailable(targetLocale) >= TextToSpeech.LANG_AVAILABLE
-            }.getOrDefault(false)
-            val chosenVoice = TtsLanguageRouter.pickSelectedVoice(engine, prefs, resolvedLang)
-            if (chosenVoice != null) {
-                runCatching { engine.voice = chosenVoice }
-                effectiveLocaleTag = chosenVoice.locale.toLanguageTag()
-            } else if (targetReady) {
-                runCatching { engine.language = targetLocale }
-                effectiveLocaleTag = targetLocale.toLanguageTag()
-            }
-
             if (prefs.categorySpeedOverride) {
                 effectiveRate *= when (q.categoryTag) {
                     "FINANCE", "OTP_AUTH", "SCAM_RISK" -> 0.90f
@@ -1718,7 +1679,7 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
                 forceWhisper = q.forceWhisper,
                 chimeStyle = fallbackChime,
                 effectiveRate = effectiveRate,
-                effectiveLocaleTag = effectiveLocaleTag,
+                effectiveLocaleTag = "",
                 onStart = onSpeechStart,
                 onComplete = onSpeechComplete,
                 onEngineError = {

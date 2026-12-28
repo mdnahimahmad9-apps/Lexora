@@ -22,7 +22,6 @@ import com.lexora.app.MainActivity
 import com.lexora.app.R
 import com.lexora.app.calendar.SpokenSegment
 import com.lexora.app.data.LexoraPrefs
-import com.lexora.app.voice.TtsLanguageRouter
 import java.util.Locale
 
 /**
@@ -229,45 +228,8 @@ class IslamicVoiceService : Service(), TextToSpeech.OnInitListener {
         speakCurrent()
     }
 
-    private fun applyLanguageAndVoice(engine: TextToSpeech, langRaw: String) {
-        val lang = when (langRaw) {
-            "ar" -> "ar"
-            "bn" -> "bn"
-            "en" -> "en"
-            else -> {
-                val sample = segments.getOrNull(index)?.text.orEmpty()
-                when {
-                    sample.any { it in '\u0600'..'\u06FF' } -> "ar"
-                    sample.any { it in '\u0980'..'\u09FF' } -> "bn"
-                    else -> if (prefs.appLanguage == "bn") "bn" else "en"
-                }
-            }
-        }
-        val desired = when (lang) {
-            "ar" -> Locale.forLanguageTag("ar-SA")
-            "bn" -> Locale.forLanguageTag("bn-BD")
-            else -> Locale.US
-        }
-        // 1. A voice picked by the user for this language wins (male or female).
-        val picked = TtsLanguageRouter.pickSelectedVoice(engine, prefs, lang)
-        if (picked != null) {
-            runCatching { engine.voice = picked }
-        } else {
-            // Keep the user's chosen voice if it already speaks this language.
-            val currentVoiceLang = runCatching { engine.voice?.locale?.language }.getOrNull()
-            if (currentVoiceLang != null && currentVoiceLang.equals(desired.language, ignoreCase = true)) {
-                return
-            }
-            // Otherwise fall back to the phone's default voice for that language.
-            runCatching {
-                val avail = engine.isLanguageAvailable(desired)
-                if (avail >= TextToSpeech.LANG_AVAILABLE) {
-                    engine.language = desired
-                }
-            }
-        }
-        // Never force a male/female voice. The phone's own TTS selection and
-        // the user's picked voices decide the voice.
+    private fun applyLanguageAndVoice(engine: TextToSpeech, @Suppress("UNUSED_PARAMETER") langRaw: String) {
+        // Use the phone's main System TTS directly without forcing per-language voice/locale switches.
         runCatching {
             engine.setSpeechRate(prefs.speechRate.coerceIn(0.5f, 2.0f))
             engine.setPitch(prefs.speechPitch.coerceIn(0.6f, 1.6f))

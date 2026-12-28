@@ -41,7 +41,6 @@ import com.lexora.app.voice.ClosedDomainVoiceRouter
 import com.lexora.app.voice.NativeWakeBridge
 import com.lexora.app.voice.OwnerVoiceBiometricEngine
 import com.lexora.app.voice.SherpaAssetModelManager
-import com.lexora.app.voice.TtsLanguageRouter
 import com.lexora.app.voice.VoiceAnswerPayload
 import com.lexora.app.voice.VoiceSlot
 import com.k2fsa.sherpa.onnx.FeatureConfig
@@ -816,7 +815,6 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
     }
 
     private fun speakInstantPayload(payload: VoiceAnswerPayload) {
-        val resolvedLang = TtsLanguageRouter.resolveLanguage(prefs, payload.text, payload.isBangla)
         val engine = tts
         if (!ttsReady || engine == null) {
             releaseShortWakeLock()
@@ -825,17 +823,7 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
         acquireShortWakeLock()
         mainHandler.post {
             _wakeTelemetry.update { it.copy(state = WakeState.SPEAKING) }
-            val locale = TtsLanguageRouter.localeFor(resolvedLang)
-            val picked = TtsLanguageRouter.pickSelectedVoice(engine, prefs, resolvedLang)
             runCatching {
-                if (picked != null) {
-                    engine.voice = picked
-                } else {
-                    val currentVoiceLang = engine.voice?.locale?.language
-                    if (currentVoiceLang == null || !currentVoiceLang.equals(locale.language, ignoreCase = true)) {
-                        engine.language = locale
-                    }
-                }
                 engine.setSpeechRate(prefs.speechRate)
                 engine.setPitch(prefs.speechPitch)
             }
@@ -847,7 +835,7 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
                 priority = 100,
                 chimeStyle = ChimeStyle.AERO_PING,
                 effectiveRate = prefs.speechRate,
-                effectiveLocaleTag = locale.toLanguageTag(),
+                effectiveLocaleTag = "",
                 onComplete = {
                     _wakeTelemetry.update {
                         it.copy(state = if (loopRunning.get()) WakeState.LISTENING else WakeState.STOPPED)
