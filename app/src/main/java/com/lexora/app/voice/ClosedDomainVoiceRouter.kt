@@ -200,24 +200,40 @@ object ClosedDomainVoiceRouter {
             !listOf("নামাজ", "ফজর", "যোহর", "আসর", "মাগরিব", "ইশা", "prayer", "সেহরি", "ইফতার", "রমজান", "sehri", "iftar", "ramadan")
                 .any { lowerClean.contains(it) }
 
+        val looksLikeRamadanQa = listOf(
+            "সেহরি", "সাহরি", "ইফতার", "রমজান", "রামাদান", "রোজা", "রোযা", "কদর",
+            "sehri", "suhoor", "iftar", "ramadan", "ramazan", "qadr"
+        ).any { lowerClean.contains(it) || cleaned.contains(it) }
+        val looksLikePrayerQa = listOf(
+            "নামাজ", "নামায", "ফজর", "যোহর", "জোহর", "আসর", "মাগরিব", "এশা", "ইশা", "জুমা",
+            "prayer", "salat", "salah", "fajr", "dhuhr", "zuhr", "asr", "maghrib", "isha", "jumuah"
+        ).any { lowerClean.contains(it) || cleaned.contains(it) }
+
+        val queryHasBangla = cleaned.any { it in '\u0980'..'\u09FF' }
+        val queryHasLatin = cleaned.any { it in 'A'..'Z' || it in 'a'..'z' }
+        val resolvedIsBn = if (queryHasBangla) true else if (queryHasLatin) false else (LexoraPrefs(context.applicationContext).appLanguage == "bn")
+
+        if (looksLikeRamadanQa) {
+            val msg = RamadanCalendarEngine.answerQuestion(context.applicationContext, cleaned, defaultIsBn = resolvedIsBn)
+            return VoiceAnswerPayload(msg, resolvedIsBn, VoiceSlot.RAMADAN_ALL)
+        }
+        if (looksLikePrayerQa && !listOf("বন্ধ", "চালু", "off", "on", "disable", "enable").any { lowerClean.contains(it) || cleaned.contains(it) }) {
+            val msg = IslamicReminderEngine.buildPrayerAnswer(context.applicationContext, cleaned, resolvedIsBn)
+            return VoiceAnswerPayload(msg, resolvedIsBn, VoiceSlot.PRAYER_TIMES)
+        }
+
         val hasSpecificDateOrRichQuery = looksLikeCalendarQa && (
             Regex("[0-9০-৯]{1,2}\\s*(তারিখ|তারিখে|তারিখের|st|nd|rd|th|/|-|জানু|ফেব্রু|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টে|অক্টো|নভে|ডিসে|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)").containsMatchIn(lowerClean) ||
             listOf("ছুটি", "বন্ধ", "holiday", "vacation", "কোন মাস", "কোন কোন মাস", "চলছে", "which month", "আগামীকাল", "কালকে", "গতকাল", "পরশু", "tomorrow", "yesterday", "আগামী", "next").any { lowerClean.contains(it) }
         )
 
         if (hasSpecificDateOrRichQuery) {
-            val queryHasBangla = cleaned.any { it in '\u0980'..'\u09FF' }
-            val queryHasLatin = cleaned.any { it in 'A'..'Z' || it in 'a'..'z' }
-            val isBn = if (queryHasBangla) true else if (queryHasLatin) false else (LexoraPrefs(context.applicationContext).appLanguage == "bn")
-            val msg = com.lexora.app.calendar.CalendarQuestionAnswerer.answer(context.applicationContext, cleaned, defaultIsBn = isBn)
-            return VoiceAnswerPayload(msg, isBn, VoiceSlot.CAL_ALL)
+            val msg = com.lexora.app.calendar.CalendarQuestionAnswerer.answer(context.applicationContext, cleaned, defaultIsBn = resolvedIsBn)
+            return VoiceAnswerPayload(msg, resolvedIsBn, VoiceSlot.CAL_ALL)
         }
 
         val directSlot = classifySpokenText(cleaned, requireWakeWord = false)
         if (directSlot != null) {
-            // Reply in the language of the question: Bangla question gets Bangla answer.
-            val queryHasBangla = cleaned.any { it in '\u0980'..'\u09FF' }
-            val queryHasLatin = cleaned.any { it in 'A'..'Z' || it in 'a'..'z' }
             val forceBangla = if (queryHasBangla) true else if (queryHasLatin) false else null
             if (directSlot == VoiceSlot.RAMADAN_ALL ||
                 directSlot == VoiceSlot.RAMADAN_SEHRI ||

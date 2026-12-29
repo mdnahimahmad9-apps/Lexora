@@ -1096,8 +1096,9 @@ class LexoraPrefs(context: Context) {
         get() = sp.getInt("islamic_sehri_window_min", 90).coerceIn(30, 240)
         set(v) = sp.edit().putInt("islamic_sehri_window_min", v.coerceIn(30, 240)).apply()
 
+    @Deprecated("Removed hardcoded male voice option; the unified TTS system is always used.")
     var islamicCalmVoice: Boolean
-        get() = sp.getBoolean("islamic_calm_male_voice", true)
+        get() = false
         set(v) = sp.edit().putBoolean("islamic_calm_male_voice", v).apply()
 
     var islamicLastFiredKey: String

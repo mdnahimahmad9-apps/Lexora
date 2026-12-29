@@ -22,6 +22,7 @@ import android.util.LruCache
 import com.lexora.app.data.LexoraPrefs
 import com.lexora.app.data.MediaBehavior
 import com.lexora.app.security.LexoraHardwareCrypto
+import com.lexora.app.voice.TtsLanguageRouter
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileDescriptor
@@ -219,9 +220,14 @@ object MasterAudioPipeline {
 
             val am = job.context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val pm = job.context.getSystemService(Context.POWER_SERVICE) as PowerManager
-            val (usage, streamType) = resolveAudioRouting(job.prefs)
+            var (usage, streamType) = resolveAudioRouting(job.prefs)
 
-            val focusOutcome = requestFocus(am, job.prefs.mediaBehavior, usage)
+            var focusOutcome = requestFocus(am, job.prefs.mediaBehavior, usage)
+            if (!focusOutcome.granted && usage != AudioAttributes.USAGE_ALARM) {
+                usage = AudioAttributes.USAGE_ALARM
+                streamType = AudioManager.STREAM_ALARM
+                focusOutcome = requestFocus(am, job.prefs.mediaBehavior, usage)
+            }
 
             val nowElapsed = SystemClock.elapsedRealtime()
             if (!pm.isInteractive && (nowElapsed - lastAudioFinishedMs) > 2500L) {
@@ -291,6 +297,7 @@ object MasterAudioPipeline {
         stopRequested.set(true)
         flushQueue()
         NativeAudioBridge.stopNative()
+        runCatching { com.lexora.app.voice.zonos.ZonosNotificationEngine.cancelPlayback() }
         activePlayLatch?.countDown()
         runCatching { tts?.stop() }
         runCatching {
@@ -360,12 +367,14 @@ object MasterAudioPipeline {
 
     private fun resolveAudioRouting(prefs: LexoraPrefs): Pair<Int, Int> {
         val channel = prefs.audioOutputChannel
-        val usage = when (channel) {
-            AudioOutputChannel.LEXORA_DEDICATED -> AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY
-            AudioOutputChannel.NOTIFICATION -> AudioAttributes.USAGE_NOTIFICATION
+        val usage = when {
+            prefs.linkVolumeToAlarm || prefs.useAlarmChannelInSilent || channel == AudioOutputChannel.ALARM -> AudioAttributes.USAGE_ALARM
+            channel == AudioOutputChannel.LEXORA_DEDICATED -> AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY
+            channel == AudioOutputChannel.NOTIFICATION -> AudioAttributes.USAGE_NOTIFICATION
             else -> AudioAttributes.USAGE_MEDIA
         }
         val streamType = when (usage) {
+            AudioAttributes.USAGE_ALARM -> AudioManager.STREAM_ALARM
             AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY -> AudioManager.STREAM_ACCESSIBILITY
             AudioAttributes.USAGE_NOTIFICATION -> AudioManager.STREAM_NOTIFICATION
             else -> AudioManager.STREAM_MUSIC
@@ -382,13 +391,11 @@ object MasterAudioPipeline {
         effectiveRate: Float,
         effectiveLocaleTag: String
     ): String {
-        val scriptLang = com.lexora.app.voice.TtsScriptRouter.detectPrimary(text)
-        val engineTag = runCatching { tts?.defaultEngine }.getOrNull() ?: "sys"
-        val locTag = effectiveLocaleTag.ifEmpty { scriptLang.bcp47 }
-        val bnMode = if (scriptLang.code == "bn") {
-            if (prefs.useSystemBanglaVoice) "sysbn" else "fembn"
-        } else "sys"
-        return "v3|$bnMode|$text|$engineTag|$locTag|${"%.2f".format(effectiveRate)}|${"%.2f".format(prefs.speechPitch)}"
+        val engineTag = runCatching { tts?.voice?.name }.getOrNull() ?: "sys"
+        val locTag = effectiveLocaleTag.ifEmpty {
+            runCatching { tts?.voice?.locale?.toLanguageTag() }.getOrNull() ?: ""
+        }
+        return "$text|$engineTag|$locTag|${"%.2f".format(effectiveRate)}|${"%.2f".format(prefs.speechPitch)}"
     }
 
     private fun synthesizeOrLoadRawWav(
@@ -402,6 +409,9 @@ object MasterAudioPipeline {
         val hasSensitiveDigits = sensitiveDigitsRegex.containsMatchIn(chunkText)
         val canRamCache = chunkText.length <= 95 && !hasSensitiveDigits
         val canPersistDisk = chunkText.length <= 72 && !hasSensitiveDigits && !prefs.privacyOnLockScreen
+        val isBanglaChunk = chunkText.any { it in '\u0980'..'\u09FF' } ||
+            effectiveLocaleTag.startsWith("bn", ignoreCase = true)
+        val resolvedLang = TtsLanguageRouter.resolveLanguage(prefs, chunkText, isBanglaChunk)
 
         val cacheKey = if (canRamCache) {
             buildRawCacheKey(tts, chunkText, prefs, effectiveRate, effectiveLocaleTag)
@@ -419,7 +429,7 @@ object MasterAudioPipeline {
 
         if (tts == null) return null to true
         val (wavBytes, err) = synchronized(ttsSynthLock) {
-            ensureScriptLocale(tts, chunkText, prefs.useSystemBanglaVoice)
+            applyChunkLocale(tts, prefs, chunkText, resolvedLang)
             synthesizeWavBytes(tts, chunkText, context.cacheDir)
         }
         if (wavBytes != null && wavBytes.size > 64 && !stopRequested.get()) {
@@ -437,42 +447,51 @@ object MasterAudioPipeline {
         return null to err
     }
 
-    private fun ensureScriptLocale(tts: TextToSpeech, text: String, useSystemBanglaVoice: Boolean) {
-        com.lexora.app.voice.SystemTtsVoiceHelper.applyForText(tts, text, useSystemBanglaVoice)
+    private fun applyChunkLocale(
+        tts: TextToSpeech,
+        prefs: LexoraPrefs,
+        chunkText: String,
+        resolvedLang: String
+    ) {
+        // The app uses ONLY the phone's own TTS voice. We never pick an
+        // in-app voice and never switch to a different voice unless the
+        // current one cannot speak the target language at all.
+        // Keep the user's chosen voice when it already speaks this language.
+        val desired = TtsLanguageRouter.localeFor(resolvedLang)
+        val currentVoiceLang = runCatching { tts.voice?.locale?.language }.getOrNull()
+        if (currentVoiceLang != null && currentVoiceLang.equals(desired.language, ignoreCase = true)) {
+            return
+        }
+        // Otherwise fall back to the phone's default voice for that language.
+        val currentLang = runCatching { tts.voice?.locale?.language }.getOrNull()
+            ?: runCatching { Locale.getDefault().language }.getOrNull()
+        if (currentLang.equals(desired.language, ignoreCase = true)) return
+        runCatching {
+            val avail = tts.isLanguageAvailable(desired)
+            if (avail >= TextToSpeech.LANG_AVAILABLE) {
+                tts.language = desired
+            }
+        }
     }
 
     private fun splitIntoPipelinedSentences(text: String): List<String> {
-        val hasMixed = com.lexora.app.voice.TtsScriptRouter.isMixed(text)
-        if (!hasMixed && (text.length <= 105 || !NativeAudioBridge.isNativeAvailable)) return listOf(text)
+        if (text.length <= 105 || !NativeAudioBridge.isNativeAvailable) return listOf(text)
         val rawParts = text.split(Regex("(?<=[.!?।])\\s+"))
             .map { it.trim() }
             .filter { it.isNotEmpty() }
+        if (rawParts.size <= 1) return listOf(text)
 
         val merged = mutableListOf<String>()
         for (p in rawParts) {
             if (merged.isEmpty()) {
                 merged.add(p)
-            } else if (!com.lexora.app.voice.TtsScriptRouter.isMixed(p) &&
-                !com.lexora.app.voice.TtsScriptRouter.isMixed(merged.last()) &&
-                (merged.last().length < 22 || p.length < 18 || merged.size >= 5)
-            ) {
+            } else if (merged.last().length < 22 || p.length < 18 || merged.size >= 5) {
                 merged[merged.lastIndex] = "${merged.last()} $p"
             } else {
                 merged.add(p)
             }
         }
-
-        val scriptSplit = mutableListOf<String>()
-        for (part in merged.ifEmpty { listOf(text) }) {
-            if (com.lexora.app.voice.TtsScriptRouter.isMixed(part)) {
-                com.lexora.app.voice.TtsScriptRouter.split(part).forEach { chunk ->
-                    if (chunk.text.isNotBlank()) scriptSplit.add(chunk.text)
-                }
-            } else {
-                scriptSplit.add(part)
-            }
-        }
-        return scriptSplit.ifEmpty { listOf(text) }
+        return merged
     }
 
     private fun playViaZeroDiskDsp(
@@ -695,7 +714,7 @@ object MasterAudioPipeline {
                 pfd = null
 
                 if (res == TextToSpeech.SUCCESS) {
-                    val finished = latch.await(10_000L, TimeUnit.MILLISECONDS)
+                    val finished = latch.await(4500, TimeUnit.MILLISECONDS)
                     if (!finished) synthError = true
                 } else {
                     synthError = true
@@ -739,7 +758,7 @@ object MasterAudioPipeline {
             }
             val res = tts.synthesizeToFile(text, synthParams, wavFile, utteranceId)
             if (res == TextToSpeech.SUCCESS) {
-                if (!latch.await(10_000L, TimeUnit.MILLISECONDS)) synthError = true
+                if (!latch.await(4500, TimeUnit.MILLISECONDS)) synthError = true
             } else {
                 synthError = true
             }
@@ -787,7 +806,8 @@ object MasterAudioPipeline {
         streamType: Int
     ): PlaybackOutcome {
         val tts = job.tts ?: return PlaybackOutcome(false, true)
-        ensureScriptLocale(tts, job.text, job.prefs.useSystemBanglaVoice)
+        val directLang = TtsLanguageRouter.resolveLanguage(job.prefs, job.text)
+        applyChunkLocale(tts, job.prefs, job.text, directLang)
         val savedVol = am.getStreamVolume(streamType)
         val maxVol = am.getStreamMaxVolume(streamType)
         var volOverridden = false
@@ -1005,7 +1025,7 @@ object MasterAudioPipeline {
             else -> null
         }
         val airBell = if (!whisper && (eq == EqPreset.CRISP_NEURAL || eq == EqPreset.STUDIO_VOICE)) {
-            BiquadFilter.peaking(sampleRate, 5600.0, 1.0, 0.8)
+            BiquadFilter.peaking(sampleRate, 5600.0, 1.0, 2.2)
         } else {
             null
         }
@@ -1028,8 +1048,7 @@ object MasterAudioPipeline {
         val masterDrive = volScale * preAmpGain * ambientScale * eqMakeUp * nightScale * whisperScale
 
         val useRumbleCut = eq != EqPreset.FLAT_PURE && eq != EqPreset.BASS_WARMTH
-        // Keep fade-in at 8ms (anti-click only) so initial plosive/fricative consonants (ক, ছ, স, ত, প) stay crisp.
-        val rampInSamples = if (prefs.fadeInRampEnabled) ((sampleRate * 0.008).toInt()).coerceAtLeast(1) else 0
+        val rampInSamples = if (prefs.fadeInRampEnabled) ((sampleRate * 0.055).toInt()).coerceAtLeast(1) else 0
         val rampOutSamples = ((sampleRate * 0.015).toInt()).coerceAtLeast(1)
 
         var dcPrevIn = 0.0

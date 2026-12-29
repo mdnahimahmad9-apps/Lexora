@@ -195,7 +195,7 @@ fun CoreSystemTabScreen(
                             color = palette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            tr(isBn, "প্রিজম ${LexoraPrefs.VERSION_TAG} • নেক্সোরা কোর", "Prism ${LexoraPrefs.VERSION_TAG} • Lexora Core"),
+                            tr(isBn, "প্রিজম ${LexoraPrefs.VERSION_TAG} • লেক্সোরা কোর", "Prism ${LexoraPrefs.VERSION_TAG} • Lexora Core"),
                             color = palette.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
                         )
                     }

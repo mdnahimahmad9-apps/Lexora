@@ -392,15 +392,14 @@ class LexoraVolumeAccessibilityService : AccessibilityService() {
             )
             canvas.drawCircle(cx, logoCy, logoR, fill)
             fill.shader = null
-            val n = Path().apply {
-                moveTo(cx - dpf(6f), logoCy + dpf(6f))
-                lineTo(cx - dpf(6f), logoCy - dpf(6f))
-                lineTo(cx + dpf(6f), logoCy + dpf(6f))
-                lineTo(cx + dpf(6f), logoCy - dpf(6f))
+            val lPath = Path().apply {
+                moveTo(cx - dpf(4.5f), logoCy - dpf(6.5f))
+                lineTo(cx - dpf(4.5f), logoCy + dpf(6f))
+                lineTo(cx + dpf(5.5f), logoCy + dpf(6f))
             }
             stroke.color = Color.WHITE
-            stroke.strokeWidth = dpf(2.4f)
-            canvas.drawPath(n, stroke)
+            stroke.strokeWidth = dpf(2.8f)
+            canvas.drawPath(lPath, stroke)
 
             tinyPaint.color = 0xFFFFC53D.toInt()
             tinyPaint.textSize = dpf(9f)

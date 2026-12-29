@@ -384,11 +384,11 @@ fun ApexCalendarScreen(
                             val ans = CalendarQuestionAnswerer.answer(context, questionText, defaultIsBn = isBn)
                             answerText = ans
                             com.lexora.app.voice.SmartMultilingualVoiceEngine.speak(
-                                context,
-                                tts,
-                                ans,
-                                prefs,
-                                com.lexora.app.voice.SpeakPriority.URGENT
+                                context = context,
+                                tts = tts,
+                                text = ans,
+                                prefs = prefs,
+                                priority = com.lexora.app.voice.SpeakPriority.URGENT
                             )
                         }
                         .padding(horizontal = 14.dp, vertical = 12.dp)
@@ -477,12 +477,12 @@ fun ApexCalendarScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        // Weekday header
+        // Weekday header (Sunday-first, Fri & Sat on the far right)
         Row(modifier = Modifier.fillMaxWidth()) {
-            listOf("Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri").forEach {
+            listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").forEach {
                 Text(
                     it,
-                    color = if (it == "Fri") Color(0xFFFF4D6D) else palette.textSecondary,
+                    color = if (it == "Fri" || it == "Sat") Color(0xFFFF4D6D) else palette.textSecondary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
@@ -492,7 +492,7 @@ fun ApexCalendarScreen(
         }
         Spacer(Modifier.height(4.dp))
 
-        // Month grid (Saturday-first)
+        // Month grid (Sunday-first)
         val firstOffset = (days.firstOrNull()?.let { firstWeekdayIndex(it.isoDate) } ?: 0).coerceIn(0, 6)
         val cells: List<ApexCalendarEngine.DayInfo?> = List(firstOffset) { null } + days
         cells.chunked(7).forEach { week ->
@@ -539,7 +539,7 @@ fun ApexCalendarScreen(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     day.gregorianDay.toString(),
-                                    color = if (isHol || day.weekdayEn == "Friday") Color(0xFFFF4D6D) else palette.textPrimary,
+                                    color = if (isHol || day.weekdayEn == "Friday" || day.weekdayEn == "Saturday") Color(0xFFFF4D6D) else palette.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -1046,9 +1046,9 @@ private fun firstWeekdayIndex(iso: String): Int {
         java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso)
     }.getOrNull() ?: return 0
     val cal = java.util.GregorianCalendar().apply { time = date }
-    // Saturday = 0 ... Friday = 6
+    // Sunday = 0 ... Friday = 5, Saturday = 6
     val dow = cal.get(Calendar.DAY_OF_WEEK) // Sunday = 1
-    return (dow + 5) % 7
+    return (dow - 1) % 7
 }
 
 /**

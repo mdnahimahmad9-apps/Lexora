@@ -22,12 +22,15 @@ import com.lexora.app.MainActivity
 import com.lexora.app.R
 import com.lexora.app.calendar.SpokenSegment
 import com.lexora.app.data.LexoraPrefs
+import com.lexora.app.voice.TextNormalizer
+import com.lexora.app.voice.TtsLanguageRouter
+import com.lexora.app.voice.zonos.ZonosNotificationEngine
 import java.util.Locale
 
 /**
  * Self-contained background voice announcer for Islamic reminders.
- * Works with the screen off and the app closed: initializes its own TTS,
- * picks a calm voice and speaks Arabic / Bangla / English segments in order.
+ * Works with the screen off and the app closed: uses the app's unified voice
+ * system (ZONOS3-Mini when ready, otherwise the phone's System TTS voice).
  */
 class IslamicVoiceService : Service(), TextToSpeech.OnInitListener {
 
@@ -82,35 +85,37 @@ class IslamicVoiceService : Service(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
-        if (!ttsReady) {
+        if (!ttsReady && !TtsLanguageRouter.useZonosVoice(applicationContext, prefs)) {
             finishAndStop()
             return
         }
-        val engine = tts ?: run { finishAndStop(); return }
-        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) {}
-            override fun onDone(id: String?) {
-                if (id != null && id == activeUtteranceId) {
-                    handler.post { onSegmentDone() }
+        val engine = tts
+        if (ttsReady && engine != null) {
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) {}
+                override fun onDone(id: String?) {
+                    if (id != null && id == activeUtteranceId) {
+                        handler.post { onSegmentDone() }
+                    }
                 }
-            }
-            @Deprecated("Deprecated in Java")
-            override fun onError(id: String?) {
-                if (id != null && id == activeUtteranceId) {
-                    handler.post { onSegmentDone() }
+                @Deprecated("Deprecated in Java")
+                override fun onError(id: String?) {
+                    if (id != null && id == activeUtteranceId) {
+                        handler.post { onSegmentDone() }
+                    }
                 }
-            }
-            override fun onError(id: String?, errorCode: Int) {
-                if (id != null && id == activeUtteranceId) {
-                    handler.post { onSegmentDone() }
+                override fun onError(id: String?, errorCode: Int) {
+                    if (id != null && id == activeUtteranceId) {
+                        handler.post { onSegmentDone() }
+                    }
                 }
-            }
-            override fun onStop(id: String?, interrupted: Boolean) {
-                if (id != null && id == activeUtteranceId) {
-                    handler.post { finishAndStop() }
+                override fun onStop(id: String?, interrupted: Boolean) {
+                    if (id != null && id == activeUtteranceId) {
+                        handler.post { finishAndStop() }
+                    }
                 }
-            }
-        })
+            })
+        }
         if (started && segments.isNotEmpty()) {
             handler.postDelayed({ speakCurrent() }, 150L)
         }
@@ -127,16 +132,20 @@ class IslamicVoiceService : Service(), TextToSpeech.OnInitListener {
         }
         handler.removeCallbacksAndMessages(null)
         runCatching { tts?.stop() }
+        runCatching { ZonosNotificationEngine.flushQueue() }
         activeUtteranceId = ""
         segments = incoming
         index = 0
         started = true
-        if (ttsReady) {
-            handler.postDelayed({ speakCurrent() }, 400L)
+        val canUseZonos = TtsLanguageRouter.useZonosVoice(applicationContext, prefs)
+        if (canUseZonos || ttsReady) {
+            handler.postDelayed({ speakCurrent() }, 250L)
         } else {
             // Safety: if TTS never initializes, do not stay in foreground forever.
             handler.postDelayed({
-                if (!ttsReady) finishAndStop()
+                if (!ttsReady && !TtsLanguageRouter.useZonosVoice(applicationContext, prefs)) {
+                    finishAndStop()
+                }
             }, 12_000L)
         }
         return START_NOT_STICKY
@@ -193,12 +202,45 @@ class IslamicVoiceService : Service(), TextToSpeech.OnInitListener {
             return
         }
         if (!started || segments.isEmpty()) return
-        val engine = tts ?: run { finishAndStop(); return }
-        if (!ttsReady) return
         val seg = segments[index]
-        applyLanguageAndVoice(engine, seg.text)
-        val stream = AudioManager.STREAM_MUSIC
-        val usage = AudioAttributes.USAGE_MEDIA
+        val prepared = TextNormalizer.shieldArabic(TextNormalizer.clean(seg.text)).ifBlank { seg.text }
+        val segIndex = index
+
+        if (TtsLanguageRouter.useZonosVoice(applicationContext, prefs)) {
+            ZonosNotificationEngine.speak(
+                context = applicationContext,
+                text = prepared,
+                prefs = prefs,
+                priority = 95,
+                interrupt = segIndex == 0,
+                onComplete = {
+                    if (started && index == segIndex) {
+                        handler.post { onSegmentDone() }
+                    }
+                },
+                onFallbackToSystemTts = {
+                    handler.post {
+                        if (started && index == segIndex) {
+                            speakSegmentWithSystemTts(seg)
+                        }
+                    }
+                }
+            )
+            return
+        }
+        speakSegmentWithSystemTts(seg)
+    }
+
+    private fun speakSegmentWithSystemTts(seg: SpokenSegment) {
+        val engine = tts
+        if (engine == null || !ttsReady) {
+            handler.postDelayed({ onSegmentDone() }, 200L)
+            return
+        }
+        applyLanguageAndVoice(engine, seg.lang)
+        val alarmLinked = prefs.linkVolumeToAlarm || prefs.useAlarmChannelInSilent
+        val stream = if (alarmLinked) AudioManager.STREAM_ALARM else AudioManager.STREAM_MUSIC
+        val usage = if (alarmLinked) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_MEDIA
         runCatching {
             engine.setAudioAttributes(
                 AudioAttributes.Builder()
@@ -227,8 +269,36 @@ class IslamicVoiceService : Service(), TextToSpeech.OnInitListener {
         speakCurrent()
     }
 
-    private fun applyLanguageAndVoice(engine: TextToSpeech, text: String) {
-        com.lexora.app.voice.SystemTtsVoiceHelper.applyForText(engine, text, prefs.useSystemBanglaVoice)
+    private fun applyLanguageAndVoice(engine: TextToSpeech, langRaw: String) {
+        val lang = when (langRaw) {
+            "ar" -> "ar"
+            "bn" -> "bn"
+            "en" -> "en"
+            else -> {
+                val sample = segments.getOrNull(index)?.text.orEmpty()
+                when {
+                    sample.any { it in '\u0600'..'\u06FF' } -> "ar"
+                    sample.any { it in '\u0980'..'\u09FF' } -> "bn"
+                    else -> if (prefs.appLanguage == "bn") "bn" else "en"
+                }
+            }
+        }
+        val desired = when (lang) {
+            "ar" -> Locale.forLanguageTag("ar-SA")
+            "bn" -> Locale.forLanguageTag("bn-BD")
+            else -> Locale.US
+        }
+        // Always follow the phone's System TTS default voice; only switch locale
+        // when the active voice cannot speak the segment's language.
+        val currentVoiceLang = runCatching { engine.voice?.locale?.language }.getOrNull()
+        if (currentVoiceLang == null || !currentVoiceLang.equals(desired.language, ignoreCase = true)) {
+            runCatching {
+                val avail = engine.isLanguageAvailable(desired)
+                if (avail >= TextToSpeech.LANG_AVAILABLE) {
+                    engine.language = desired
+                }
+            }
+        }
         runCatching {
             engine.setSpeechRate(prefs.speechRate.coerceIn(0.5f, 2.0f))
             engine.setPitch(prefs.speechPitch.coerceIn(0.6f, 1.6f))

@@ -62,11 +62,12 @@ object TextIntegrity {
     fun contentSearch(text: String): String {
         var s = legacyBanglaToUtf8(text)
         s = nfcNormalize(s)
-        // Strip Arabic harakat/diacritics only; preserve Bangla vowel signs (কার) & hasanta (হসন্ত).
+        // Strip Arabic/other combining marks for lexical matching, but keep Bangla
+        // vowel signs, hasanta (\u09CD), chandrabindu, and nukta intact.
         val sb = StringBuilder(s.length)
         for (c in s) {
-            val isArabicDiacritic = c in '\u064B'..'\u065F' || c == '\u0670'
-            if (!isArabicDiacritic) {
+            val isMn = Character.getType(c.code) == Character.NON_SPACING_MARK.toInt()
+            if (!isMn || c in '\u0980'..'\u09FF') {
                 sb.append(c)
             }
         }
