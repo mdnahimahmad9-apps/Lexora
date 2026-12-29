@@ -1578,23 +1578,7 @@ fun ThemeAndBiometricSubScreen(
 }
 
 private fun applyLauncherDisguiseSafely(context: Context, stealth: Boolean) {
-    runCatching {
-        val pm = context.packageManager
-        val mainAlias = ComponentName(context, "com.lexora.app.MainLauncherAlias")
-        val stealthAlias = ComponentName(context, "com.lexora.app.StealthLauncherAlias")
-        pm.getActivityInfo(mainAlias, PackageManager.MATCH_DISABLED_COMPONENTS)
-        pm.getActivityInfo(stealthAlias, PackageManager.MATCH_DISABLED_COMPONENTS)
-        pm.setComponentEnabledSetting(
-            stealthAlias,
-            if (stealth) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            PackageManager.DONT_KILL_APP
-        )
-        pm.setComponentEnabledSetting(
-            mainAlias,
-            if (stealth) PackageManager.COMPONENT_ENABLED_STATE_DISABLED else PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-            PackageManager.DONT_KILL_APP
-        )
-    }
+    LauncherIconManager.applyStealthDisguise(context, LexoraPrefs(context), stealth)
 }
 
 @Composable

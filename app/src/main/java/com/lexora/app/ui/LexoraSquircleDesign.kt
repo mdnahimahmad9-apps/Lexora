@@ -39,11 +39,16 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lexora.app.data.AppLogoShape
+import com.lexora.app.data.AppLogoStyle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -94,14 +99,40 @@ enum class LexoraSystemTab(
     FINANCE("Ledger", "টাকা", Icons.Rounded.AccountBalanceWallet, Color(0xFF4ADE80), Color(0xFF0D9488), false),
     FOCUS("Flow", "ফ্লো", Icons.Rounded.Schedule, Color(0xFFFFB020), Color(0xFFFF6A00), true),
     SHIELD("Guard", "গার্ড", Icons.Rounded.Shield, Color(0xFFFF4D6D), Color(0xFFB4123F), false),
+    APPEARANCE("Look", "রূপ", Icons.Rounded.Palette, Color(0xFFF59E0B), Color(0xFFEC4899), true),
     SYSTEM("System", "সিস্টেম", Icons.Rounded.Tune, Color(0xFFE2E8F0), Color(0xFF94A3B8), true)
 }
 
 /**
- * Lexora Prism emblem: a faceted prism ring holding a luminous "L" monogram.
+ * Lexora Prism emblem: supports 3 built-in styles (Prism, Emerald, Cyber) and
+ * 3 shapes (Squircle, Round, Shield), updating live across the entire app.
  */
 @Composable
-fun LexoraLogo(palette: LexoraPalette, sizeDp: Dp = 44.dp) {
+fun LexoraLogo(
+    palette: LexoraPalette,
+    sizeDp: Dp = 44.dp,
+    overrideStyle: AppLogoStyle? = null,
+    overrideShape: AppLogoShape? = null
+) {
+    val liveCfg by LauncherIconManager.liveConfig.collectAsStateWithLifecycle()
+    val style = overrideStyle ?: liveCfg.first
+    val shape = overrideShape ?: liveCfg.second
+
+    val (c1, c2, c3, chamberCenter, chamberEdge) = when (style) {
+        AppLogoStyle.PRISM_ORIGINAL -> listOf(
+            Color(0xFFFFC53D), Color(0xFFFF8A2B), Color(0xFFFF3D8B),
+            Color(0xFF3A1C10), Color(0xFF070605)
+        )
+        AppLogoStyle.EMERALD_ROYAL -> listOf(
+            Color(0xFFFDE68A), Color(0xFF10B981), Color(0xFFF59E0B),
+            Color(0xFF0D3B2E), Color(0xFF030D0A)
+        )
+        AppLogoStyle.OBSIDIAN_CYBER -> listOf(
+            Color(0xFF22D3EE), Color(0xFF818CF8), Color(0xFFC084FC),
+            Color(0xFF1E1B4B), Color(0xFF040711)
+        )
+    }
+
     val inf = rememberInfiniteTransition(label = "prismLogo")
     val sweep by inf.animateFloat(
         initialValue = 0f,
@@ -123,17 +154,73 @@ fun LexoraLogo(palette: LexoraPalette, sizeDp: Dp = 44.dp) {
         // Soft prism halo
         drawCircle(
             brush = Brush.radialGradient(
-                listOf(palette.primary.copy(alpha = 0.22f * breathe), Color.Transparent),
+                listOf(c2.copy(alpha = 0.24f * breathe), Color.Transparent),
                 center = c,
-                radius = s * 0.52f
+                radius = s * 0.54f
             ),
-            radius = s * 0.52f,
+            radius = s * 0.54f,
             center = c
         )
 
-        // Rotating faceted outer prism ring (six facets, modern premium look)
+        // Outer frame according to selected shape
+        when (shape) {
+            AppLogoShape.SQUIRCLE -> {
+                val pad = s * 0.08f
+                val side = s - pad * 2f
+                val rad = androidx.compose.ui.geometry.CornerRadius(side * 0.28f, side * 0.28f)
+                drawRoundRect(
+                    brush = Brush.radialGradient(listOf(chamberCenter, chamberEdge), center = c, radius = s * 0.55f),
+                    topLeft = Offset(pad, pad),
+                    size = androidx.compose.ui.geometry.Size(side, side),
+                    cornerRadius = rad
+                )
+                drawRoundRect(
+                    brush = Brush.linearGradient(listOf(c1, c2, c3)),
+                    topLeft = Offset(pad, pad),
+                    size = androidx.compose.ui.geometry.Size(side, side),
+                    cornerRadius = rad,
+                    style = Stroke(width = s * 0.042f)
+                )
+            }
+            AppLogoShape.ROUND -> {
+                val r = s * 0.43f
+                drawCircle(
+                    brush = Brush.radialGradient(listOf(chamberCenter, chamberEdge), center = c, radius = r),
+                    radius = r,
+                    center = c
+                )
+                drawCircle(
+                    brush = Brush.linearGradient(listOf(c1, c2, c3)),
+                    radius = r,
+                    center = c,
+                    style = Stroke(width = s * 0.042f)
+                )
+            }
+            AppLogoShape.SHIELD -> {
+                val shield = Path().apply {
+                    moveTo(s * 0.50f, s * 0.06f)
+                    lineTo(s * 0.88f, s * 0.20f)
+                    lineTo(s * 0.88f, s * 0.48f)
+                    cubicTo(s * 0.88f, s * 0.72f, s * 0.70f, s * 0.88f, s * 0.50f, s * 0.95f)
+                    cubicTo(s * 0.30f, s * 0.88f, s * 0.12f, s * 0.72f, s * 0.12f, s * 0.48f)
+                    lineTo(s * 0.12f, s * 0.20f)
+                    close()
+                }
+                drawPath(
+                    path = shield,
+                    brush = Brush.radialGradient(listOf(chamberCenter, chamberEdge), center = c, radius = s * 0.55f)
+                )
+                drawPath(
+                    path = shield,
+                    brush = Brush.linearGradient(listOf(c1, c2, c3)),
+                    style = Stroke(width = s * 0.042f, join = StrokeJoin.Round)
+                )
+            }
+        }
+
+        // Rotating faceted inner prism ring
         rotate(degrees = sweep, pivot = c) {
-            val r = s * 0.42f
+            val r = s * 0.30f
             val hex = Path().apply {
                 for (i in 0 until 6) {
                     val a = Math.toRadians(60.0 * i - 90.0)
@@ -145,46 +232,25 @@ fun LexoraLogo(palette: LexoraPalette, sizeDp: Dp = 44.dp) {
             }
             drawPath(
                 path = hex,
-                brush = Brush.sweepGradient(
-                    listOf(palette.primary, palette.secondary, palette.tertiary, palette.primary),
-                    center = c
-                ),
-                style = Stroke(width = s * 0.055f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                brush = Brush.sweepGradient(listOf(c1, c2, c3, c1), center = c),
+                style = Stroke(width = s * 0.036f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
         }
 
-        // Inner dark chamber
-        val innerR = s * 0.30f
-        drawCircle(
-            brush = Brush.radialGradient(
-                listOf(palette.glassSurface, palette.bgDeep),
-                center = c,
-                radius = innerR
-            ),
-            radius = innerR,
-            center = c
-        )
-        drawCircle(
-            color = palette.primary.copy(alpha = 0.45f),
-            radius = innerR,
-            center = c,
-            style = Stroke(width = s * 0.022f)
-        )
-
         // Luminous "L" monogram
         val l = Path().apply {
-            moveTo(c.x - s * 0.105f, c.y - s * 0.145f)
-            lineTo(c.x - s * 0.105f, c.y + s * 0.125f)
-            lineTo(c.x + s * 0.135f, c.y + s * 0.125f)
+            moveTo(c.x - s * 0.095f, c.y - s * 0.135f)
+            lineTo(c.x - s * 0.095f, c.y + s * 0.115f)
+            lineTo(c.x + s * 0.125f, c.y + s * 0.115f)
         }
         drawPath(
             path = l,
             brush = Brush.linearGradient(
-                listOf(Color.White, palette.primary, palette.secondary),
-                start = Offset(c.x - s * 0.16f, c.y - s * 0.16f),
-                end = Offset(c.x + s * 0.16f, c.y + s * 0.16f)
+                listOf(Color.White, c1, c2),
+                start = Offset(c.x - s * 0.14f, c.y - s * 0.14f),
+                end = Offset(c.x + s * 0.14f, c.y + s * 0.14f)
             ),
-            style = Stroke(width = s * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            style = Stroke(width = s * 0.080f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
     }
 }

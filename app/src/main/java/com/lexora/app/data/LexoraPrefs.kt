@@ -32,6 +32,41 @@ enum class LuxuryTheme {
     GLACIER_GLASS
 }
 
+enum class AppLogoStyle(
+    val titleEn: String,
+    val titleBn: String,
+    val subtitleEn: String,
+    val subtitleBn: String
+) {
+    PRISM_ORIGINAL(
+        "Prism Classic",
+        "প্রিজম ক্লাসিক",
+        "Amber & Rose Prism",
+        "অরিজিনাল অ্যাম্বার প্রিজম"
+    ),
+    EMERALD_ROYAL(
+        "Emerald Royal",
+        "এমেরাল্ড রয়্যাল",
+        "Emerald & 24K Gold",
+        "রাজকীয় এমেরাল্ড ও গোল্ড"
+    ),
+    OBSIDIAN_CYBER(
+        "Obsidian Cyber",
+        "অবসিডিয়ান সাইবার",
+        "Midnight Violet & Cyan",
+        "মিডনাইট ভায়োলেট ও সায়ান"
+    )
+}
+
+enum class AppLogoShape(
+    val titleEn: String,
+    val titleBn: String
+) {
+    SQUIRCLE("Squircle", "স্কুইর্কেল"),
+    ROUND("Round", "রাউন্ড"),
+    SHIELD("Shield", "শিল্ড")
+}
+
 data class VoiceSchedule(
     val id: String = UUID.randomUUID().toString(),
     val label: String,
@@ -982,6 +1017,18 @@ class LexoraPrefs(context: Context) {
     var useSystemBanglaVoice: Boolean
         get() = sp.getBoolean("use_system_bangla_voice", false)
         set(v) = sp.edit().putBoolean("use_system_bangla_voice", v).apply()
+
+    var appLogoStyle: AppLogoStyle
+        get() = runCatching {
+            AppLogoStyle.valueOf(sp.getString("app_logo_style", AppLogoStyle.PRISM_ORIGINAL.name) ?: AppLogoStyle.PRISM_ORIGINAL.name)
+        }.getOrDefault(AppLogoStyle.PRISM_ORIGINAL)
+        set(v) = sp.edit().putString("app_logo_style", v.name).apply()
+
+    var appLogoShape: AppLogoShape
+        get() = runCatching {
+            AppLogoShape.valueOf(sp.getString("app_logo_shape", AppLogoShape.SQUIRCLE.name) ?: AppLogoShape.SQUIRCLE.name)
+        }.getOrDefault(AppLogoShape.SQUIRCLE)
+        set(v) = sp.edit().putString("app_logo_shape", v.name).apply()
 
     var speechRate: Float
         get() = sp.getFloat("speech_rate", 1.0f)

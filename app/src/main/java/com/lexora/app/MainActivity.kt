@@ -83,6 +83,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lexora.app.data.LuxuryTheme
+import com.lexora.app.ui.AppearanceTabScreen
+import com.lexora.app.ui.LauncherIconManager
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -403,10 +406,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                                             onSelectTab = { currentTab = it }
                                                         )
                                                         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                                            LauncherIconManager.syncFromPrefs(prefs)
                                                             TenSystemTabHost(
                                                                 currentTab = currentTab,
                                                                 prefs = prefs,
                                                                 palette = palette,
+                                                                currentTheme = currentTheme,
+                                                                oledBlack = oledBlack,
+                                                                onThemeChange = { appVm.setTheme(it) },
+                                                                onOledChange = { appVm.setOledPureBlack(it) },
                                                                 isBn = isBn,
                                                                 previewTts = previewTts,
                                                                 onToggleLang = { appVm.toggleLanguage() },
@@ -428,10 +436,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                                             )
                                                         }
                                                     ) { innerPadding ->
+                                                        LauncherIconManager.syncFromPrefs(prefs)
                                                         TenSystemTabHost(
                                                             currentTab = currentTab,
                                                             prefs = prefs,
                                                             palette = palette,
+                                                            currentTheme = currentTheme,
+                                                            oledBlack = oledBlack,
+                                                            onThemeChange = { appVm.setTheme(it) },
+                                                            onOledChange = { appVm.setOledPureBlack(it) },
                                                             isBn = isBn,
                                                             previewTts = previewTts,
                                                             onToggleLang = { appVm.toggleLanguage() },
@@ -536,6 +549,10 @@ private fun TenSystemTabHost(
     currentTab: LexoraSystemTab,
     prefs: LexoraPrefs,
     palette: LexoraPalette,
+    currentTheme: LuxuryTheme,
+    oledBlack: Boolean,
+    onThemeChange: (LuxuryTheme) -> Unit,
+    onOledChange: (Boolean) -> Unit,
     isBn: Boolean,
     previewTts: TextToSpeech?,
     onToggleLang: () -> Unit,
@@ -584,6 +601,16 @@ private fun TenSystemTabHost(
                 LexoraSystemTab.FINANCE -> FinanceAndOtpSubScreen(prefs, palette, isBn, onReturnCore)
                 LexoraSystemTab.FOCUS -> PomodoroRoutinesSubScreen(prefs, palette, isBn, onReturnCore)
                 LexoraSystemTab.SHIELD -> TitaniumVaultScreen(prefs, palette, isBn)
+                LexoraSystemTab.APPEARANCE -> AppearanceTabScreen(
+                    prefs = prefs,
+                    palette = palette,
+                    currentTheme = currentTheme,
+                    oledBlack = oledBlack,
+                    onThemeChange = onThemeChange,
+                    onOledChange = onOledChange,
+                    isBn = isBn,
+                    onToggleLang = onToggleLang
+                )
                 LexoraSystemTab.SYSTEM -> SystemSettingsTabScreen(prefs, palette, isBn, onOpenSubPage)
             }
         }
