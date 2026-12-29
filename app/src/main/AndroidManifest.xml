@@ -160,9 +160,9 @@
             android:name="com.lexora.app.LogoEmeraldSquircleAlias"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/ic_logo_emerald_squircle"
+            android:icon="@drawable/ic_logo_custom2_squircle"
             android:label="@string/app_name"
-            android:roundIcon="@drawable/ic_logo_emerald_round"
+            android:roundIcon="@drawable/ic_logo_custom2_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -177,9 +177,9 @@
             android:name="com.lexora.app.LogoEmeraldRoundAlias"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/ic_logo_emerald_round"
+            android:icon="@drawable/ic_logo_custom2_round"
             android:label="@string/app_name"
-            android:roundIcon="@drawable/ic_logo_emerald_round"
+            android:roundIcon="@drawable/ic_logo_custom2_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -194,9 +194,9 @@
             android:name="com.lexora.app.LogoEmeraldShieldAlias"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/ic_logo_emerald_shield"
+            android:icon="@drawable/ic_logo_custom2_shield"
             android:label="@string/app_name"
-            android:roundIcon="@drawable/ic_logo_emerald_shield"
+            android:roundIcon="@drawable/ic_logo_custom2_shield"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -211,9 +211,9 @@
             android:name="com.lexora.app.LogoCyberSquircleAlias"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/ic_logo_cyber_squircle"
+            android:icon="@drawable/ic_logo_custom3_squircle"
             android:label="@string/app_name"
-            android:roundIcon="@drawable/ic_logo_cyber_round"
+            android:roundIcon="@drawable/ic_logo_custom3_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -228,9 +228,9 @@
             android:name="com.lexora.app.LogoCyberRoundAlias"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/ic_logo_cyber_round"
+            android:icon="@drawable/ic_logo_custom3_round"
             android:label="@string/app_name"
-            android:roundIcon="@drawable/ic_logo_cyber_round"
+            android:roundIcon="@drawable/ic_logo_custom3_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -245,9 +245,9 @@
             android:name="com.lexora.app.LogoCyberShieldAlias"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/ic_logo_cyber_shield"
+            android:icon="@drawable/ic_logo_custom3_shield"
             android:label="@string/app_name"
-            android:roundIcon="@drawable/ic_logo_cyber_shield"
+            android:roundIcon="@drawable/ic_logo_custom3_shield"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

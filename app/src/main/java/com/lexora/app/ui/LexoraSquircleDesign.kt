@@ -118,6 +118,29 @@ fun LexoraLogo(
     val style = overrideStyle ?: liveCfg.first
     val shape = overrideShape ?: liveCfg.second
 
+    if (style != AppLogoStyle.PRISM_ORIGINAL) {
+        val resId = when (style) {
+            AppLogoStyle.EMERALD_ROYAL -> when (shape) {
+                AppLogoShape.SQUIRCLE -> com.lexora.app.R.drawable.ic_logo_custom2_squircle
+                AppLogoShape.ROUND -> com.lexora.app.R.drawable.ic_logo_custom2_round
+                AppLogoShape.SHIELD -> com.lexora.app.R.drawable.ic_logo_custom2_shield
+            }
+            AppLogoStyle.OBSIDIAN_CYBER -> when (shape) {
+                AppLogoShape.SQUIRCLE -> com.lexora.app.R.drawable.ic_logo_custom3_squircle
+                AppLogoShape.ROUND -> com.lexora.app.R.drawable.ic_logo_custom3_round
+                AppLogoShape.SHIELD -> com.lexora.app.R.drawable.ic_logo_custom3_shield
+            }
+            AppLogoStyle.PRISM_ORIGINAL -> com.lexora.app.R.drawable.ic_logo_prism_round
+        }
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = resId),
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.size(sizeDp)
+        )
+        return
+    }
+
     val (c1, c2, c3, chamberCenter, chamberEdge) = when (style) {
         AppLogoStyle.PRISM_ORIGINAL -> listOf(
             Color(0xFFFFC53D), Color(0xFFFF8A2B), Color(0xFFFF3D8B),

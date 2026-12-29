@@ -41,20 +41,20 @@ enum class AppLogoStyle(
     PRISM_ORIGINAL(
         "Prism Classic",
         "প্রিজম ক্লাসিক",
-        "Amber & Rose Prism",
-        "অরিজিনাল অ্যাম্বার প্রিজম"
+        "Original App Logo",
+        "অরিজিনাল অ্যাপ লোগো"
     ),
     EMERALD_ROYAL(
-        "Emerald Royal",
-        "এমেরাল্ড রয়্যাল",
-        "Emerald & 24K Gold",
-        "রাজকীয় এমেরাল্ড ও গোল্ড"
+        "Custom Logo 2",
+        "কাস্টম লোগো ২",
+        "Signature Crest",
+        "আপনার দেওয়া লোগো ২"
     ),
     OBSIDIAN_CYBER(
-        "Obsidian Cyber",
-        "অবসিডিয়ান সাইবার",
-        "Midnight Violet & Cyan",
-        "মিডনাইট ভায়োলেট ও সায়ান"
+        "Custom Logo 3",
+        "কাস্টম লোগো ৩",
+        "Royal Emblem",
+        "আপনার দেওয়া লোগো ৩"
     )
 }
 
