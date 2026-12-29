@@ -29,24 +29,23 @@ object StreamingTts {
     private val pending = ConcurrentHashMap<String, ArrayDeque<Chunk>>()
     private val onFinish = ConcurrentHashMap<String, () -> Unit>()
 
-    private data class Chunk(val text: String, val lang: SpeechLang)
+    private data class Chunk(val text: String)
 
-    /** Splits a passage into ordered (sentence, language-run) chunks. */
+    /** Splits a passage into ordered sentence chunks. */
     fun chunks(text: String): List<Pair<String, SpeechLang>> {
         val out = ArrayList<Pair<String, SpeechLang>>()
         val clean = TextIntegrity.contentDisplay(text)
         for (sentence in TextIntegrity.splitSentences(clean, Locale.getDefault())) {
-            for (run in TtsScriptRouter.split(sentence)) {
-                val piece = TextNormalizer.normalizeForSpeech(run.text).trim()
-                if (piece.isNotEmpty()) out.add(piece to run.lang)
-            }
+            val piece = TextNormalizer.normalizeForSpeech(sentence).trim()
+            if (piece.isNotEmpty()) out.add(piece to TtsScriptRouter.detectPrimary(piece))
         }
         return out
     }
 
     /**
-     * Speaks [text] sentence by sentence. Returns the session id, so a new
-     * request can cancel the old one. [done] runs on the TTS thread.
+     * Speaks [text] sentence by sentence using the phone's main System TTS.
+     * Returns the session id, so a new request can cancel the old one.
+     * [done] runs on the TTS thread.
      */
     fun speak(tts: TextToSpeech?, text: String, done: (() -> Unit)? = null): Int {
         val id = sessionIds.incrementAndGet()
@@ -57,7 +56,7 @@ object StreamingTts {
         installListener(tts)
         val key = id.toString()
         val queue = ArrayDeque<Chunk>()
-        for ((piece, lang) in chunks(text)) queue.addLast(Chunk(piece, lang))
+        for ((piece, _) in chunks(text)) queue.addLast(Chunk(piece))
         if (queue.isEmpty()) {
             done?.invoke()
             return id
@@ -83,21 +82,10 @@ object StreamingTts {
             return
         }
         val chunk = queue.removeFirst()
-        applyLanguage(tts, chunk.lang)
         val mode = if (first) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
         val result = tts.speak(chunk.text, mode, null, "$key-${queue.size}")
         if (result != TextToSpeech.SUCCESS) {
-            // Voice missing for this run: keep the rest of the passage going.
             speakNext(tts, key, first = false)
-        }
-    }
-
-    private fun applyLanguage(tts: TextToSpeech, lang: SpeechLang) {
-        runCatching {
-            val current = tts.voice?.locale
-            if (current?.language != lang.locale().language) {
-                tts.language = lang.locale()
-            }
         }
     }
 

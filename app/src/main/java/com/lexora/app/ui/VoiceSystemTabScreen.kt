@@ -4,11 +4,13 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -95,7 +97,6 @@ fun VoiceSystemTabScreen(
     var turboSpeed by remember { mutableStateOf(prefs.turboSpeedLongText) }
     var adaptiveSpeed by remember { mutableStateOf(prefs.adaptiveSpeedLongText) }
     var catSpeed by remember { mutableStateOf(prefs.categorySpeedOverride) }
-    var autoBilingual by remember { mutableStateOf(prefs.autoBilingualVoice) }
     var natPauses by remember { mutableStateOf(prefs.naturalPunctuationPauses) }
     var chimeStyle by remember { mutableStateOf(prefs.chimeStyle) }
     var catChimes by remember { mutableStateOf(prefs.categoryChimesEnabled) }
@@ -261,19 +262,39 @@ fun VoiceSystemTabScreen(
             }
         }
 
-        // 2. Voice Engine, Speed, Pitch & Bilingual
+        // 2. Phone Main System TTS, Speed & Pitch
         item {
-            OsSectionHeader(tr(isBn, "স্পিচ গতি, পিচ ও কণ্ঠস্বর", "Speech Rate, Pitch & Voice"), palette)
+            OsSectionHeader(tr(isBn, "ফোনের Main System TTS ও গতি", "Phone Main System TTS & Speed"), palette)
             OsBentoCard(palette = palette) {
                 Text(
-                    tr(isBn, "এক কণ্ঠস্বর সিস্টেম", "One Voice Persona"),
-                    color = palette.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold
+                    tr(isBn, "ফোনের Main System TTS", "Phone Main System TTS"),
+                    color = palette.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold
                 )
                 Text(
-                    tr(isBn, "আপনার ফোনের সিস্টেম সেটিংসে যে TTS কণ্ঠস্বর বাছাই করা আছে, অ্যাপ শুধু সেটাই ব্যবহার করে। অ্যাপের ভেতরের আলাদা ভয়েস তালিকা বন্ধ করা হয়েছে। বাংলা, আরবি ও ইংরেজি লেখা একই কণ্ঠে পড়বে।", "Lexora uses only the TTS voice you already chose in Android system settings. The in-app voice list is removed. Bangla, Arabic and English text all read in that one persona."),
+                    tr(isBn, "অ্যাপ থেকে অফলাইন TTS ও আলাদা বাংলা/ইংলিশ/আরবি সুইচিং সরানো হয়েছে। এখন ফোনের মূল সিস্টেম TTS সরাসরি সব লেখা পড়বে।", "Offline TTS and per-language switching are removed. Your phone's main System TTS now speaks everything directly."),
                     color = palette.textSecondary, fontSize = 11.sp
                 )
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = {
+                        runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+                            .onFailure {
+                                runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                                    .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+                            }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.RecordVoiceOver, null, tint = palette.primary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        tr(isBn, "ফোনের Main TTS সিস্টেম সেটিংস খুলুন", "Open Phone System TTS Settings"),
+                        color = palette.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp
+                    )
+                }
 
+                Spacer(Modifier.height(4.dp))
                 Text(tr(isBn, "গতি (Speed): ${"%.1f".format(speechRate)}x", "Speed: ${"%.1f".format(speechRate)}x"), color = palette.textPrimary, fontSize = 12.sp, style = TabularTextStyle)
                 OmegaSlider(speechRate, { speechRate = it; prefs.speechRate = it }, 0.5f..2.0f, palette)
 
@@ -286,7 +307,6 @@ fun VoiceSystemTabScreen(
                 OsToggleRow(tr(isBn, "টার্বো রিড মোড (২.৫x দ্রুত)", "Turbo Read Mode (Up to 2.5x)"), tr(isBn, "বড় প্যারাগ্রাফ দ্রুত পড়বে", "Reads long articles rapidly"), turboSpeed, palette) { turboSpeed = it; prefs.turboSpeedLongText = it }
                 OsToggleRow(tr(isBn, "অ্যাডাপ্টিভ লং-টেক্সট স্পিড", "Adaptive Long-Text Speed"), tr(isBn, "লম্বা মেসেজে সামান্য গতি বাড়াবে", "Mild speed boost on long texts"), adaptiveSpeed, palette) { adaptiveSpeed = it; prefs.adaptiveSpeedLongText = it }
                 OsToggleRow(tr(isBn, "ক্যাটাগরি অনুযায়ী স্পিড", "Per-Category Speed Override"), tr(isBn, "বিকাশ/OTP ধীরে এবং সাধারণ মেসেজ দ্রুত পড়বে", "Finance slower, general faster"), catSpeed, palette) { catSpeed = it; prefs.categorySpeedOverride = it }
-                OsToggleRow(tr(isBn, "অটো বাংলা/ইংলিশ ভয়েস সুইচ", "Auto Bangla/English Switch"), tr(isBn, "মিশ্র বাংলা-ইংরেজি লেখায় অটো ভাষা বদলাবে", "Splits & switches locale per script"), autoBilingual, palette) { autoBilingual = it; prefs.autoBilingualVoice = it }
                 OsToggleRow(tr(isBn, "স্বাভাবিক বিরতি ও কণ্ঠস্বর", "Natural Breath Pauses"), tr(isBn, "দাঁড়ি/কমার পর স্পষ্ট বিরতি", "Clean sentence pauses"), natPauses, palette) { natPauses = it; prefs.naturalPunctuationPauses = it }
             }
         }
