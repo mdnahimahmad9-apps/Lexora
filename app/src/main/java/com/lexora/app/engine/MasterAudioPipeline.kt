@@ -436,19 +436,7 @@ object MasterAudioPipeline {
     }
 
     private fun ensureScriptLocale(tts: TextToSpeech, text: String) {
-        val desired = when {
-            text.any { it in '\u0980'..'\u09FF' } -> Locale.forLanguageTag("bn-BD")
-            text.any { it in '\u0600'..'\u06FF' } -> Locale.forLanguageTag("ar-SA")
-            else -> Locale.US
-        }
-        runCatching {
-            val current = tts.voice?.locale?.language
-            if (!current.equals(desired.language, ignoreCase = true) &&
-                tts.isLanguageAvailable(desired) >= TextToSpeech.LANG_AVAILABLE
-            ) {
-                tts.language = desired
-            }
-        }
+        com.lexora.app.voice.SystemTtsVoiceHelper.applyForText(tts, text)
     }
 
     private fun splitIntoPipelinedSentences(text: String): List<String> {

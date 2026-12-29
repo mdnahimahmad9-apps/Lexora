@@ -228,18 +228,8 @@ class IslamicVoiceService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun applyLanguageAndVoice(engine: TextToSpeech, text: String) {
-        val desired = when {
-            text.any { it in '\u0980'..'\u09FF' } -> Locale.forLanguageTag("bn-BD")
-            text.any { it in '\u0600'..'\u06FF' } -> Locale.forLanguageTag("ar-SA")
-            else -> Locale.US
-        }
+        com.lexora.app.voice.SystemTtsVoiceHelper.applyForText(engine, text)
         runCatching {
-            val current = engine.voice?.locale?.language
-            if (!current.equals(desired.language, ignoreCase = true) &&
-                engine.isLanguageAvailable(desired) >= TextToSpeech.LANG_AVAILABLE
-            ) {
-                engine.language = desired
-            }
             engine.setSpeechRate(prefs.speechRate.coerceIn(0.5f, 2.0f))
             engine.setPitch(prefs.speechPitch.coerceIn(0.6f, 1.6f))
         }
