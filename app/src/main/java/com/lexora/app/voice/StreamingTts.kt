@@ -82,10 +82,27 @@ object StreamingTts {
             return
         }
         val chunk = queue.removeFirst()
+        ensureScriptLocale(tts, chunk.text)
         val mode = if (first) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
         val result = tts.speak(chunk.text, mode, null, "$key-${queue.size}")
         if (result != TextToSpeech.SUCCESS) {
             speakNext(tts, key, first = false)
+        }
+    }
+
+    private fun ensureScriptLocale(tts: TextToSpeech, text: String) {
+        val desired = when {
+            text.any { it in '\u0980'..'\u09FF' } -> Locale.forLanguageTag("bn-BD")
+            text.any { it in '\u0600'..'\u06FF' } -> Locale.forLanguageTag("ar-SA")
+            else -> Locale.US
+        }
+        runCatching {
+            val current = tts.voice?.locale?.language
+            if (!current.equals(desired.language, ignoreCase = true) &&
+                tts.isLanguageAvailable(desired) >= TextToSpeech.LANG_AVAILABLE
+            ) {
+                tts.language = desired
+            }
         }
     }
 

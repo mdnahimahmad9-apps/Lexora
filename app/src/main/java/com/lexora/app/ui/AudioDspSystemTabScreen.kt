@@ -1,7 +1,5 @@
 package com.lexora.app.ui
 
-import android.content.Intent
-import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
@@ -23,10 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -39,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,12 +42,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.lexora.app.data.LexoraPrefs
-import com.lexora.app.engine.AlarmVolumeLink
 import com.lexora.app.engine.AudioOutputChannel
 import com.lexora.app.engine.EqPreset
 import com.lexora.app.engine.MasterAudioPipeline
 import com.lexora.app.engine.NativeAudioBridge
-import com.lexora.app.service.LexoraVolumeAccessibilityService
 
 @Composable
 fun AudioDspSystemTabScreen(
@@ -64,9 +57,6 @@ fun AudioDspSystemTabScreen(
     val context = LocalContext.current
 
     var indVolume by remember { mutableIntStateOf(prefs.independentVolumePct) }
-    var linkAlarm by remember { mutableStateOf(prefs.linkVolumeToAlarm) }
-    var alarmLevel by remember { mutableIntStateOf(AlarmVolumeLink.currentVolume(context)) }
-    val alarmMax = remember { AlarmVolumeLink.maxVolume(context) }
     var preAmpDb by remember { mutableIntStateOf(prefs.preAmpBoostDb) }
     var clarityPct by remember { mutableIntStateOf(prefs.vocalClarityPct) }
     var ambientBoost by remember { mutableStateOf(prefs.ambientClarityBoost) }
@@ -79,15 +69,8 @@ fun AudioDspSystemTabScreen(
     var outChannel by remember { mutableStateOf(prefs.audioOutputChannel) }
     var overrideHwVol by remember { mutableStateOf(prefs.overrideHardwareVolume) }
 
-    var volOrbServiceOn by remember { mutableStateOf(LexoraVolumeAccessibilityService.isServiceEnabled(context)) }
-    var volOrbEnabled by remember { mutableStateOf(LexoraVolumeAccessibilityService.isVolumeHudEnabled(context)) }
-
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        volOrbServiceOn = LexoraVolumeAccessibilityService.isServiceEnabled(context)
-        volOrbEnabled = LexoraVolumeAccessibilityService.isVolumeHudEnabled(context)
         indVolume = prefs.independentVolumePct
-        linkAlarm = prefs.linkVolumeToAlarm
-        alarmLevel = AlarmVolumeLink.currentVolume(context)
     }
 
     LazyColumn(
@@ -135,68 +118,13 @@ fun AudioDspSystemTabScreen(
             }
         }
 
-        // 1. Independent App Volume Orb & Stream Routing
+        // 1. In-App Audio Stream Routing
         item {
             OsSectionHeader(
-                tr(isBn, "স্বাধীন App Volume ও ফ্লোটিং লোগো", "Independent App Volume & Floating Logo"),
-                palette,
-                badgeText = if (volOrbServiceOn) "LOGO ACTIVE" else "SETUP"
+                tr(isBn, "অডিও স্ট্রিম রাউটিং", "Audio Stream Routing"),
+                palette
             )
             OsBentoCard(palette = palette) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(
-                            Icons.Rounded.VolumeUp,
-                            null,
-                            tint = if (volOrbServiceOn) palette.emerald else Color(0xFFF59E0B),
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                if (volOrbServiceOn) tr(isBn, "ভলিউম লোগো সার্ভিস সচল", "Volume Logo Service Active")
-                                else tr(isBn, "ভলিউম লোগো সার্ভিস চালু করুন", "Enable Volume Logo Service"),
-                                color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp
-                            )
-                            Text(
-                                tr(isBn, "হোম ও লক স্ক্রিনে Lexora লোগো — ট্যাপ করলেই রঙিন লম্বালম্বী স্লাইডার", "Lexora logo on home & lock screen — tap for a vertical colored slider"),
-                                color = palette.textSecondary, fontSize = 11.sp
-                            )
-                        }
-                    }
-                    FilledTonalButton(
-                        onClick = {
-                            if (volOrbServiceOn) {
-                                LexoraVolumeAccessibilityService.showHudPreview(context)
-                            } else {
-                                runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                                Toast.makeText(
-                                    context,
-                                    tr(isBn, "Accessibility-তে গিয়ে 'Lexora Volume Orb' চালু করুন", "Enable 'Lexora Volume Orb' in Accessibility"),
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        },
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(if (volOrbServiceOn) tr(isBn, "দেখুন", "Open") else tr(isBn, "চালু", "Enable"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-                OsToggleRow(
-                    tr(isBn, "পাশে ছোট তীর (অ্যাপ ভলিউম স্লাইডার)", "Small Edge Arrow (App Volume Slider)"),
-                    tr(isBn, "পাশের ছোট তীরে চাপ দিলে শুধু অ্যাপের ভলিউমের স্লাইডার আসবে। তীর টেনে উপরে-নিচে সরানো যায়", "Tap the edge arrow to open the app-volume slider. Drag the arrow up/down to move it"),
-                    volOrbEnabled, palette
-                ) {
-                    volOrbEnabled = it
-                    LexoraVolumeAccessibilityService.setVolumeHudEnabled(context, it)
-                }
-
                 OsToggleRow(
                     tr(isBn, "স্বাধীন অডিও স্ট্রিম (LEXORA_DEDICATED)", "Dedicated Stream Isolation"),
                     tr(isBn, "ফোনের মিডিয়া ভলিউম থেকে সম্পূর্ণ আলাদা রাখে", "Keeps Lexora separate from phone media volume"),
@@ -210,7 +138,7 @@ fun AudioDspSystemTabScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(tr(isBn, "অডিও আউটপুট চ্যানেল", "Audio Stream Channel"), color = palette.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AudioOutputChannel.entries.forEach { ch ->
+                    AudioOutputChannel.entries.filter { it != AudioOutputChannel.ALARM }.forEach { ch ->
                         FilterChip(selected = outChannel == ch, onClick = { outChannel = ch; prefs.audioOutputChannel = ch }, label = { Text(ch.name, fontSize = 11.sp) })
                     }
                 }
@@ -223,7 +151,7 @@ fun AudioDspSystemTabScreen(
             }
         }
 
-        // 2. Biquad EQ Curve, Gain & Pre-Amp
+        // 2. Biquad EQ Curve, In-App Gain & Pre-Amp
         item {
             OsSectionHeader(tr(isBn, "Biquad Parametric EQ ও ৩০০% গেইন", "Biquad Parametric EQ & 300% Gain"), palette)
             OsBentoCard(palette = palette) {
@@ -236,10 +164,7 @@ fun AudioDspSystemTabScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        if (linkAlarm)
-                            tr(isBn, "ফোনের অ্যালার্ম ভলিউম: $alarmLevel/$alarmMax", "Phone alarm volume: $alarmLevel/$alarmMax")
-                        else
-                            tr(isBn, "ভলিউম গেইন: $indVolume%", "Voice Gain: $indVolume%"),
+                        tr(isBn, "অ্যাপ ভলিউম গেইন: $indVolume%", "App Voice Gain: $indVolume%"),
                         color = palette.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold, style = TabularTextStyle
                     )
                     TextButton(onClick = {
@@ -255,37 +180,7 @@ fun AudioDspSystemTabScreen(
                         Text(tr(isBn, "পিওর রিসেট", "Factory Pure"), color = palette.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                OsToggleRow(
-                    tr(isBn, "অ্যাপ ভলিউম ফোনের অ্যালার্মের সাথে যুক্ত", "Link app volume to phone alarm"),
-                    tr(isBn, "অ্যালার্মের ভলিউম বাড়ালে অ্যাপের আওয়াজ বাড়বে, কমালে কমবে", "Raise the alarm volume and Lexora speaks louder; lower it and Lexora gets quieter"),
-                    linkAlarm, palette
-                ) { wantOn ->
-                    linkAlarm = wantOn
-                    prefs.linkVolumeToAlarm = wantOn
-                    if (wantOn) {
-                        indVolume = 100
-                        prefs.independentVolumePct = 100
-                        alarmLevel = AlarmVolumeLink.currentVolume(context)
-                    }
-                    MasterAudioPipeline.clearClipCache(context)
-                }
-                if (linkAlarm) {
-                    OmegaSlider(
-                        alarmLevel.toFloat(),
-                        {
-                            alarmLevel = it.toInt()
-                            AlarmVolumeLink.setVolume(context, alarmLevel)
-                        },
-                        0f..alarmMax.toFloat(),
-                        palette
-                    )
-                    Text(
-                        tr(isBn, "অ্যালার্ম ও অ্যাপের সাউন্ড একই ভলিউমে চলছে", "Lexora and the phone alarm now share one volume"),
-                        color = palette.textSecondary, fontSize = 10.sp
-                    )
-                } else {
-                    OmegaSlider(indVolume.toFloat(), { indVolume = it.toInt(); prefs.independentVolumePct = indVolume }, 10f..300f, palette)
-                }
+                OmegaSlider(indVolume.toFloat(), { indVolume = it.toInt(); prefs.independentVolumePct = indVolume }, 10f..300f, palette)
 
                 Text(
                     tr(isBn, "ম্যানুয়াল প্রি-অ্যাম্প বুস্ট: +$preAmpDb dB", "Pre-Amp Boost: +$preAmpDb dB"),

@@ -102,7 +102,6 @@ fun VoiceSystemTabScreen(
     var catChimes by remember { mutableStateOf(prefs.categoryChimesEnabled) }
     var hapticAlerts by remember { mutableStateOf(prefs.hapticAlertsEnabled) }
     var mediaBehavior by remember { mutableStateOf(prefs.mediaBehavior) }
-    var alarmChannel by remember { mutableStateOf(prefs.useAlarmChannelInSilent) }
 
     // Voice Biometrics State
     var bioLockOn by remember { mutableStateOf(OwnerVoiceBiometricEngine.isVoiceLockEnabled(context)) }
@@ -308,7 +307,6 @@ fun VoiceSystemTabScreen(
                         FilterChip(selected = mediaBehavior == mb, onClick = { mediaBehavior = mb; prefs.mediaBehavior = mb }, label = { Text(mb.name, fontSize = 11.sp) })
                     }
                 }
-                OsToggleRow(tr(isBn, "সাইলেন্ট মোডেও অ্যালার্ম স্ট্রিমে শোনাও", "Bypass Silent via Alarm Stream"), tr(isBn, "ফোন সাইলেন্ট থাকলেও কথা বলবে", "Uses Alarm channel"), alarmChannel, palette) { alarmChannel = it; prefs.useAlarmChannelInSilent = it }
             }
         }
 

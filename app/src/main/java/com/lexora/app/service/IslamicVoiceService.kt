@@ -197,9 +197,8 @@ class IslamicVoiceService : Service(), TextToSpeech.OnInitListener {
         if (!ttsReady) return
         val seg = segments[index]
         applyLanguageAndVoice(engine, seg.lang)
-        val alarmLinked = prefs.linkVolumeToAlarm || prefs.useAlarmChannelInSilent
-        val stream = if (alarmLinked) AudioManager.STREAM_ALARM else AudioManager.STREAM_MUSIC
-        val usage = if (alarmLinked) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_MEDIA
+        val stream = AudioManager.STREAM_MUSIC
+        val usage = AudioAttributes.USAGE_MEDIA
         runCatching {
             engine.setAudioAttributes(
                 AudioAttributes.Builder()

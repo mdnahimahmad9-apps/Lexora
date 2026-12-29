@@ -56,14 +56,12 @@ class LexoraVolumeAccessibilityService : AccessibilityService() {
             return flat.split(":").any { TextUtils.equals(it, cn) }
         }
 
-        /** Floating logo + slider enabled on home & lock screen. */
-        fun isVolumeHudEnabled(context: Context): Boolean =
-            context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_ORB_ENABLED, false)
+        /** Floating logo + slider is disabled (in-app volume control only). */
+        @Suppress("UNUSED_PARAMETER")
+        fun isVolumeHudEnabled(context: Context): Boolean = false
 
+        @Suppress("UNUSED_PARAMETER")
         fun setVolumeHudEnabled(context: Context, enabled: Boolean) {
-            context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().putBoolean(KEY_ORB_ENABLED, enabled).apply()
             activeService?.mainHandler?.post { activeService?.syncOrbVisibility() }
         }
 

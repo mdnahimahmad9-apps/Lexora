@@ -1080,16 +1080,15 @@ class LexoraPrefs(context: Context) {
         set(v) = sp.edit().putLong("delay_speak_ms", v).apply()
 
     var useAlarmChannelInSilent: Boolean
-        get() = sp.getBoolean("use_alarm_channel", false)
-        set(v) = sp.edit().putBoolean("use_alarm_channel", v).apply()
+        get() = false
+        set(@Suppress("UNUSED_PARAMETER") v) = Unit
 
     /**
-     * True by default: the app voice rides the phone's alarm volume, so the
-     * hardware alarm slider raises or lowers the app volume too.
+     * Disabled: app volume is controlled inside the app and never linked to phone alarm.
      */
     var linkVolumeToAlarm: Boolean
-        get() = sp.getBoolean("link_volume_alarm", true)
-        set(v) = sp.edit().putBoolean("link_volume_alarm", v).apply()
+        get() = false
+        set(@Suppress("UNUSED_PARAMETER") v) = Unit
 
     var repeatUrgentCount: Int
         get() = sp.getInt("repeat_urgent_count", 1)

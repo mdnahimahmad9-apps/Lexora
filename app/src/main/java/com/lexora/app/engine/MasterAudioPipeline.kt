@@ -219,14 +219,9 @@ object MasterAudioPipeline {
 
             val am = job.context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val pm = job.context.getSystemService(Context.POWER_SERVICE) as PowerManager
-            var (usage, streamType) = resolveAudioRouting(job.prefs)
+            val (usage, streamType) = resolveAudioRouting(job.prefs)
 
-            var focusOutcome = requestFocus(am, job.prefs.mediaBehavior, usage)
-            if (!focusOutcome.granted && usage != AudioAttributes.USAGE_ALARM) {
-                usage = AudioAttributes.USAGE_ALARM
-                streamType = AudioManager.STREAM_ALARM
-                focusOutcome = requestFocus(am, job.prefs.mediaBehavior, usage)
-            }
+            val focusOutcome = requestFocus(am, job.prefs.mediaBehavior, usage)
 
             val nowElapsed = SystemClock.elapsedRealtime()
             if (!pm.isInteractive && (nowElapsed - lastAudioFinishedMs) > 2500L) {
@@ -365,14 +360,12 @@ object MasterAudioPipeline {
 
     private fun resolveAudioRouting(prefs: LexoraPrefs): Pair<Int, Int> {
         val channel = prefs.audioOutputChannel
-        val usage = when {
-            prefs.linkVolumeToAlarm || prefs.useAlarmChannelInSilent || channel == AudioOutputChannel.ALARM -> AudioAttributes.USAGE_ALARM
-            channel == AudioOutputChannel.LEXORA_DEDICATED -> AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY
-            channel == AudioOutputChannel.NOTIFICATION -> AudioAttributes.USAGE_NOTIFICATION
+        val usage = when (channel) {
+            AudioOutputChannel.LEXORA_DEDICATED -> AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY
+            AudioOutputChannel.NOTIFICATION -> AudioAttributes.USAGE_NOTIFICATION
             else -> AudioAttributes.USAGE_MEDIA
         }
         val streamType = when (usage) {
-            AudioAttributes.USAGE_ALARM -> AudioManager.STREAM_ALARM
             AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY -> AudioManager.STREAM_ACCESSIBILITY
             AudioAttributes.USAGE_NOTIFICATION -> AudioManager.STREAM_NOTIFICATION
             else -> AudioManager.STREAM_MUSIC
@@ -424,6 +417,7 @@ object MasterAudioPipeline {
 
         if (tts == null) return null to true
         val (wavBytes, err) = synchronized(ttsSynthLock) {
+            ensureScriptLocale(tts, chunkText)
             synthesizeWavBytes(tts, chunkText, context.cacheDir)
         }
         if (wavBytes != null && wavBytes.size > 64 && !stopRequested.get()) {
@@ -439,6 +433,22 @@ object MasterAudioPipeline {
             }
         }
         return null to err
+    }
+
+    private fun ensureScriptLocale(tts: TextToSpeech, text: String) {
+        val desired = when {
+            text.any { it in '\u0980'..'\u09FF' } -> Locale.forLanguageTag("bn-BD")
+            text.any { it in '\u0600'..'\u06FF' } -> Locale.forLanguageTag("ar-SA")
+            else -> Locale.US
+        }
+        runCatching {
+            val current = tts.voice?.locale?.language
+            if (!current.equals(desired.language, ignoreCase = true) &&
+                tts.isLanguageAvailable(desired) >= TextToSpeech.LANG_AVAILABLE
+            ) {
+                tts.language = desired
+            }
+        }
     }
 
     private fun splitIntoPipelinedSentences(text: String): List<String> {
@@ -681,7 +691,7 @@ object MasterAudioPipeline {
                 pfd = null
 
                 if (res == TextToSpeech.SUCCESS) {
-                    val finished = latch.await(4500, TimeUnit.MILLISECONDS)
+                    val finished = latch.await(10_000L, TimeUnit.MILLISECONDS)
                     if (!finished) synthError = true
                 } else {
                     synthError = true
@@ -725,7 +735,7 @@ object MasterAudioPipeline {
             }
             val res = tts.synthesizeToFile(text, synthParams, wavFile, utteranceId)
             if (res == TextToSpeech.SUCCESS) {
-                if (!latch.await(4500, TimeUnit.MILLISECONDS)) synthError = true
+                if (!latch.await(10_000L, TimeUnit.MILLISECONDS)) synthError = true
             } else {
                 synthError = true
             }
@@ -773,6 +783,7 @@ object MasterAudioPipeline {
         streamType: Int
     ): PlaybackOutcome {
         val tts = job.tts ?: return PlaybackOutcome(false, true)
+        ensureScriptLocale(tts, job.text)
         val savedVol = am.getStreamVolume(streamType)
         val maxVol = am.getStreamMaxVolume(streamType)
         var volOverridden = false
