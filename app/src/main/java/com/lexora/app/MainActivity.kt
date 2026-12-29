@@ -520,14 +520,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            runCatching {
-                val loc = previewTts?.voice?.locale ?: Locale.getDefault()
-                if (previewTts?.language == null) {
-                    previewTts?.language = loc
-                }
-            }
-        }
+        // Use the phone's System TTS configuration without overriding language or voice.
     }
 
     override fun onDestroy() {

@@ -262,39 +262,10 @@ fun VoiceSystemTabScreen(
             }
         }
 
-        // 2. Phone Main System TTS, Speed & Pitch
+        // 2. Speech Rate & Pitch
         item {
-            OsSectionHeader(tr(isBn, "ফোনের Main System TTS ও গতি", "Phone Main System TTS & Speed"), palette)
+            OsSectionHeader(tr(isBn, "স্পিচ গতি ও পিচ", "Speech Rate & Pitch"), palette)
             OsBentoCard(palette = palette) {
-                Text(
-                    tr(isBn, "ফোনের Main System TTS", "Phone Main System TTS"),
-                    color = palette.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold
-                )
-                Text(
-                    tr(isBn, "অ্যাপ থেকে অফলাইন TTS ও আলাদা বাংলা/ইংলিশ/আরবি সুইচিং সরানো হয়েছে। এখন ফোনের মূল সিস্টেম TTS সরাসরি সব লেখা পড়বে।", "Offline TTS and per-language switching are removed. Your phone's main System TTS now speaks everything directly."),
-                    color = palette.textSecondary, fontSize = 11.sp
-                )
-                Spacer(Modifier.height(6.dp))
-                OutlinedButton(
-                    onClick = {
-                        runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
-                            .onFailure {
-                                runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                                    .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } }
-                            }
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Rounded.RecordVoiceOver, null, tint = palette.primary, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        tr(isBn, "ফোনের Main TTS সিস্টেম সেটিংস খুলুন", "Open Phone System TTS Settings"),
-                        color = palette.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp
-                    )
-                }
-
-                Spacer(Modifier.height(4.dp))
                 Text(tr(isBn, "গতি (Speed): ${"%.1f".format(speechRate)}x", "Speed: ${"%.1f".format(speechRate)}x"), color = palette.textPrimary, fontSize = 12.sp, style = TabularTextStyle)
                 OmegaSlider(speechRate, { speechRate = it; prefs.speechRate = it }, 0.5f..2.0f, palette)
 

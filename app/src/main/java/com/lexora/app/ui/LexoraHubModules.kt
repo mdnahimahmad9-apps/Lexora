@@ -928,12 +928,6 @@ fun HardwareSensorLabSubScreen(
                         OutlinedButton(onClick = { openImmortalChannelSettings(context) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
                             Text(tr(isBn, "আইকন লুকান", "Hide Icon"), fontSize = 11.sp, color = palette.textPrimary)
                         }
-                        OutlinedButton(onClick = {
-                            runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
-                                .onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
-                        }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
-                            Text("TTS", fontSize = 11.sp, color = palette.textPrimary)
-                        }
                     }
                 }
             }

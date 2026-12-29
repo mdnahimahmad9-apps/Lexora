@@ -117,11 +117,6 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
             }
         }
 
-        fun getInstalledTtsVoices(): List<Voice> {
-            val eng = activeInstance?.tts ?: return emptyList()
-            return runCatching { eng.voices?.toList().orEmpty() }.getOrDefault(emptyList())
-        }
-
         fun replayLastSpoken(context: Context) {
             val prefs = LexoraPrefs(context)
             val txt = prefs.lastSpokenText
@@ -262,7 +257,6 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
     @Volatile private var isTtsReady = false
     @Volatile private var isTtsInitializing = false
     private var ttsInitStartedAtMs = 0L
-    private var defaultSystemLocale: Locale = Locale.getDefault()
 
     private data class QueuedSpeech(
         val text: String,
@@ -1118,7 +1112,6 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
         if (status == TextToSpeech.SUCCESS) {
             isTtsReady = true
             liveTtsReady = true
-            defaultSystemLocale = tts?.voice?.locale ?: Locale.getDefault()
             val sysPkg = tts?.defaultEngine ?: "System TTS"
             liveTtsEnginePkg = sysPkg
             val bnLocale = Locale.forLanguageTag("bn-BD")
@@ -1126,10 +1119,6 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
                 tts?.isLanguageAvailable(bnLocale) ?: TextToSpeech.LANG_NOT_SUPPORTED
             }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED) >= TextToSpeech.LANG_AVAILABLE
             liveBanglaSupported = sysBn
-
-            if (tts?.language == null) {
-                runCatching { tts?.language = defaultSystemLocale }
-            }
             val diag = buildReadyDiagnostic()
             prefs.lastDiagnosticMsg = diag
             LexoraStateHub.updateTelemetry {
