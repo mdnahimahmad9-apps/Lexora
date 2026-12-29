@@ -2,6 +2,7 @@ package com.lexora.app
 
 import com.lexora.app.voice.SmartMultilingualVoiceEngine
 import com.lexora.app.voice.SpeakPriority
+import com.lexora.app.voice.SystemTtsVoiceHelper
 import com.lexora.app.voice.TextNormalizer
 import com.lexora.app.voice.TtsScriptRouter
 import org.junit.Assert.assertEquals
@@ -57,5 +58,35 @@ class SmartVoiceEngineUnitTest {
     @Test
     fun blankTextGivesNoSegments() {
         assertTrue(SmartMultilingualVoiceEngine.segments("   ").isEmpty())
+    }
+
+    @Test
+    fun detectsMaleAndFemaleVoicesAcrossBanglaArabicEnglish() {
+        // Bangla
+        assertTrue(SystemTtsVoiceHelper.isMaleVoiceMeta("bn-bd-x-ban-local"))
+        assertTrue(SystemTtsVoiceHelper.isMaleVoiceMeta("bn-in-x-bnm-local"))
+        assertTrue(SystemTtsVoiceHelper.isMaleVoiceMeta("bn-in-x-bny-network"))
+        assertTrue(SystemTtsVoiceHelper.isFemaleVoiceMeta("bn-bd-x-bng-local"))
+        assertFalse(SystemTtsVoiceHelper.isMaleVoiceMeta("bn-bd-x-bng-local"))
+        assertTrue(SystemTtsVoiceHelper.isFemaleVoiceMeta("bn-in-x-bnf-local"))
+
+        // Arabic
+        assertTrue(SystemTtsVoiceHelper.isMaleVoiceMeta("ar-xa-x-ard-local"))
+        assertTrue(SystemTtsVoiceHelper.isMaleVoiceMeta("ar-xa-x-are-network"))
+        assertTrue(SystemTtsVoiceHelper.isFemaleVoiceMeta("ar-xa-x-arz-local"))
+        assertFalse(SystemTtsVoiceHelper.isMaleVoiceMeta("ar-xa-x-arz-local"))
+
+        // English
+        assertTrue(SystemTtsVoiceHelper.isMaleVoiceMeta("en-us-x-iom-local"))
+        assertTrue(SystemTtsVoiceHelper.isMaleVoiceMeta("en-us-x-tpd-local"))
+        assertTrue(SystemTtsVoiceHelper.isMaleVoiceMeta("en-gb-x-gbd-local"))
+        assertTrue(SystemTtsVoiceHelper.isFemaleVoiceMeta("en-us-x-sfg-local"))
+        assertFalse(SystemTtsVoiceHelper.isMaleVoiceMeta("en-us-x-sfg-local"))
+        assertTrue(SystemTtsVoiceHelper.isFemaleVoiceMeta("en-us-x-iob-local"))
+
+        // Samsung TTS
+        assertTrue(SystemTtsVoiceHelper.isMaleVoiceMeta("en-US-SMTm00"))
+        assertTrue(SystemTtsVoiceHelper.isFemaleVoiceMeta("en-US-SMTf00"))
+        assertFalse(SystemTtsVoiceHelper.isMaleVoiceMeta("en-US-SMTf00"))
     }
 }

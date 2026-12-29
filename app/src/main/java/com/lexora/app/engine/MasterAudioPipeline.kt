@@ -382,11 +382,10 @@ object MasterAudioPipeline {
         effectiveRate: Float,
         effectiveLocaleTag: String
     ): String {
-        val engineTag = runCatching { tts?.voice?.name }.getOrNull() ?: "sys"
-        val locTag = effectiveLocaleTag.ifEmpty {
-            runCatching { tts?.voice?.locale?.toLanguageTag() }.getOrNull() ?: ""
-        }
-        return "$text|$engineTag|$locTag|${"%.2f".format(effectiveRate)}|${"%.2f".format(prefs.speechPitch)}"
+        val scriptLang = com.lexora.app.voice.TtsScriptRouter.detectPrimary(text)
+        val engineTag = runCatching { tts?.defaultEngine }.getOrNull() ?: "sys"
+        val locTag = effectiveLocaleTag.ifEmpty { scriptLang.bcp47 }
+        return "v2f|$text|$engineTag|$locTag|${"%.2f".format(effectiveRate)}|${"%.2f".format(prefs.speechPitch)}"
     }
 
     private fun synthesizeOrLoadRawWav(
@@ -440,23 +439,37 @@ object MasterAudioPipeline {
     }
 
     private fun splitIntoPipelinedSentences(text: String): List<String> {
-        if (text.length <= 105 || !NativeAudioBridge.isNativeAvailable) return listOf(text)
+        val hasMixed = com.lexora.app.voice.TtsScriptRouter.isMixed(text)
+        if (!hasMixed && (text.length <= 105 || !NativeAudioBridge.isNativeAvailable)) return listOf(text)
         val rawParts = text.split(Regex("(?<=[.!?।])\\s+"))
             .map { it.trim() }
             .filter { it.isNotEmpty() }
-        if (rawParts.size <= 1) return listOf(text)
 
         val merged = mutableListOf<String>()
         for (p in rawParts) {
             if (merged.isEmpty()) {
                 merged.add(p)
-            } else if (merged.last().length < 22 || p.length < 18 || merged.size >= 5) {
+            } else if (!com.lexora.app.voice.TtsScriptRouter.isMixed(p) &&
+                !com.lexora.app.voice.TtsScriptRouter.isMixed(merged.last()) &&
+                (merged.last().length < 22 || p.length < 18 || merged.size >= 5)
+            ) {
                 merged[merged.lastIndex] = "${merged.last()} $p"
             } else {
                 merged.add(p)
             }
         }
-        return merged
+
+        val scriptSplit = mutableListOf<String>()
+        for (part in merged.ifEmpty { listOf(text) }) {
+            if (com.lexora.app.voice.TtsScriptRouter.isMixed(part)) {
+                com.lexora.app.voice.TtsScriptRouter.split(part).forEach { chunk ->
+                    if (chunk.text.isNotBlank()) scriptSplit.add(chunk.text)
+                }
+            } else {
+                scriptSplit.add(part)
+            }
+        }
+        return scriptSplit.ifEmpty { listOf(text) }
     }
 
     private fun playViaZeroDiskDsp(

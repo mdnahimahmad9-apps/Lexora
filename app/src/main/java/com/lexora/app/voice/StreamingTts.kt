@@ -31,13 +31,20 @@ object StreamingTts {
 
     private data class Chunk(val text: String)
 
-    /** Splits a passage into ordered sentence chunks. */
+    /** Splits a passage into ordered sentence/script chunks. */
     fun chunks(text: String): List<Pair<String, SpeechLang>> {
         val out = ArrayList<Pair<String, SpeechLang>>()
         val clean = TextIntegrity.contentDisplay(text)
         for (sentence in TextIntegrity.splitSentences(clean, Locale.getDefault())) {
             val piece = TextNormalizer.normalizeForSpeech(sentence).trim()
-            if (piece.isNotEmpty()) out.add(piece to TtsScriptRouter.detectPrimary(piece))
+            if (piece.isEmpty()) continue
+            if (TtsScriptRouter.isMixed(piece)) {
+                for (run in TtsScriptRouter.split(piece)) {
+                    if (run.text.isNotBlank()) out.add(run.text to run.lang)
+                }
+            } else {
+                out.add(piece to TtsScriptRouter.detectPrimary(piece))
+            }
         }
         return out
     }
