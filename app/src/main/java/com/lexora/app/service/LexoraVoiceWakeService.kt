@@ -245,8 +245,6 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             ttsReady = true
-            val targetLoc = if (prefs.appLanguage == "bn") Locale.forLanguageTag("bn-BD") else Locale.ENGLISH
-            runCatching { tts?.language = targetLoc }
         }
     }
 
