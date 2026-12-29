@@ -196,7 +196,7 @@ class IslamicVoiceService : Service(), TextToSpeech.OnInitListener {
         val engine = tts ?: run { finishAndStop(); return }
         if (!ttsReady) return
         val seg = segments[index]
-        applyLanguageAndVoice(engine, seg.lang)
+        applyLanguageAndVoice(engine, seg.text)
         val stream = AudioManager.STREAM_MUSIC
         val usage = AudioAttributes.USAGE_MEDIA
         runCatching {
@@ -227,9 +227,19 @@ class IslamicVoiceService : Service(), TextToSpeech.OnInitListener {
         speakCurrent()
     }
 
-    private fun applyLanguageAndVoice(engine: TextToSpeech, @Suppress("UNUSED_PARAMETER") langRaw: String) {
-        // Use the phone's main System TTS directly without forcing per-language voice/locale switches.
+    private fun applyLanguageAndVoice(engine: TextToSpeech, text: String) {
+        val desired = when {
+            text.any { it in '\u0980'..'\u09FF' } -> Locale.forLanguageTag("bn-BD")
+            text.any { it in '\u0600'..'\u06FF' } -> Locale.forLanguageTag("ar-SA")
+            else -> Locale.US
+        }
         runCatching {
+            val current = engine.voice?.locale?.language
+            if (!current.equals(desired.language, ignoreCase = true) &&
+                engine.isLanguageAvailable(desired) >= TextToSpeech.LANG_AVAILABLE
+            ) {
+                engine.language = desired
+            }
             engine.setSpeechRate(prefs.speechRate.coerceIn(0.5f, 2.0f))
             engine.setPitch(prefs.speechPitch.coerceIn(0.6f, 1.6f))
         }
