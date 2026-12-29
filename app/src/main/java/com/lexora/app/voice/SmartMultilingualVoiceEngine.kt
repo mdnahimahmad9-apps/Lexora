@@ -61,11 +61,11 @@ object SmartMultilingualVoiceEngine {
         Thread(r, "LexoraSmartVoice").apply { isDaemon = true }
     }
 
-    /** Cleans text and shields Arabic runs so word order never flips. */
+    /** Cleans text, applies pronunciation/abbreviation normalization, and shields Arabic runs. */
     fun prepare(text: String): String {
-        val cleaned = TextNormalizer.clean(text)
-        if (cleaned.isEmpty()) return ""
-        return TextNormalizer.shieldArabic(cleaned)
+        val normalized = TextNormalizer.normalizeForSpeech(text)
+        if (normalized.isEmpty()) return ""
+        return TextNormalizer.shieldArabic(normalized)
     }
 
     /** Splits mixed text into language runs, in reading order. */

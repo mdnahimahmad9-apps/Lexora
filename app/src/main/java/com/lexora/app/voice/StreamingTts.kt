@@ -29,7 +29,7 @@ object StreamingTts {
     private val pending = ConcurrentHashMap<String, ArrayDeque<Chunk>>()
     private val onFinish = ConcurrentHashMap<String, () -> Unit>()
 
-    private data class Chunk(val text: String)
+    private data class Chunk(val text: String, val useSystemBanglaVoice: Boolean)
 
     /** Splits a passage into ordered sentence/script chunks. */
     fun chunks(text: String): List<Pair<String, SpeechLang>> {
@@ -54,7 +54,12 @@ object StreamingTts {
      * Returns the session id, so a new request can cancel the old one.
      * [done] runs on the TTS thread.
      */
-    fun speak(tts: TextToSpeech?, text: String, done: (() -> Unit)? = null): Int {
+    fun speak(
+        tts: TextToSpeech?,
+        text: String,
+        useSystemBanglaVoice: Boolean = false,
+        done: (() -> Unit)? = null
+    ): Int {
         val id = sessionIds.incrementAndGet()
         if (tts == null || text.isBlank()) {
             done?.invoke()
@@ -63,7 +68,7 @@ object StreamingTts {
         installListener(tts)
         val key = id.toString()
         val queue = ArrayDeque<Chunk>()
-        for ((piece, _) in chunks(text)) queue.addLast(Chunk(piece))
+        for ((piece, _) in chunks(text)) queue.addLast(Chunk(piece, useSystemBanglaVoice))
         if (queue.isEmpty()) {
             done?.invoke()
             return id
@@ -89,7 +94,7 @@ object StreamingTts {
             return
         }
         val chunk = queue.removeFirst()
-        ensureScriptLocale(tts, chunk.text)
+        ensureScriptLocale(tts, chunk.text, chunk.useSystemBanglaVoice)
         val mode = if (first) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
         val result = tts.speak(chunk.text, mode, null, "$key-${queue.size}")
         if (result != TextToSpeech.SUCCESS) {
@@ -97,8 +102,8 @@ object StreamingTts {
         }
     }
 
-    private fun ensureScriptLocale(tts: TextToSpeech, text: String) {
-        SystemTtsVoiceHelper.applyForText(tts, text)
+    private fun ensureScriptLocale(tts: TextToSpeech, text: String, useSystemBanglaVoice: Boolean) {
+        SystemTtsVoiceHelper.applyForText(tts, text, useSystemBanglaVoice)
     }
 
     @Synchronized

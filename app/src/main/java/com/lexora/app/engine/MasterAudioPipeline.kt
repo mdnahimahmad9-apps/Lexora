@@ -385,7 +385,10 @@ object MasterAudioPipeline {
         val scriptLang = com.lexora.app.voice.TtsScriptRouter.detectPrimary(text)
         val engineTag = runCatching { tts?.defaultEngine }.getOrNull() ?: "sys"
         val locTag = effectiveLocaleTag.ifEmpty { scriptLang.bcp47 }
-        return "v2f|$text|$engineTag|$locTag|${"%.2f".format(effectiveRate)}|${"%.2f".format(prefs.speechPitch)}"
+        val bnMode = if (scriptLang.code == "bn") {
+            if (prefs.useSystemBanglaVoice) "sysbn" else "fembn"
+        } else "sys"
+        return "v3|$bnMode|$text|$engineTag|$locTag|${"%.2f".format(effectiveRate)}|${"%.2f".format(prefs.speechPitch)}"
     }
 
     private fun synthesizeOrLoadRawWav(
@@ -416,7 +419,7 @@ object MasterAudioPipeline {
 
         if (tts == null) return null to true
         val (wavBytes, err) = synchronized(ttsSynthLock) {
-            ensureScriptLocale(tts, chunkText)
+            ensureScriptLocale(tts, chunkText, prefs.useSystemBanglaVoice)
             synthesizeWavBytes(tts, chunkText, context.cacheDir)
         }
         if (wavBytes != null && wavBytes.size > 64 && !stopRequested.get()) {
@@ -434,8 +437,8 @@ object MasterAudioPipeline {
         return null to err
     }
 
-    private fun ensureScriptLocale(tts: TextToSpeech, text: String) {
-        com.lexora.app.voice.SystemTtsVoiceHelper.applyForText(tts, text)
+    private fun ensureScriptLocale(tts: TextToSpeech, text: String, useSystemBanglaVoice: Boolean) {
+        com.lexora.app.voice.SystemTtsVoiceHelper.applyForText(tts, text, useSystemBanglaVoice)
     }
 
     private fun splitIntoPipelinedSentences(text: String): List<String> {
@@ -784,7 +787,7 @@ object MasterAudioPipeline {
         streamType: Int
     ): PlaybackOutcome {
         val tts = job.tts ?: return PlaybackOutcome(false, true)
-        ensureScriptLocale(tts, job.text)
+        ensureScriptLocale(tts, job.text, job.prefs.useSystemBanglaVoice)
         val savedVol = am.getStreamVolume(streamType)
         val maxVol = am.getStreamMaxVolume(streamType)
         var volOverridden = false
@@ -1002,7 +1005,7 @@ object MasterAudioPipeline {
             else -> null
         }
         val airBell = if (!whisper && (eq == EqPreset.CRISP_NEURAL || eq == EqPreset.STUDIO_VOICE)) {
-            BiquadFilter.peaking(sampleRate, 5600.0, 1.0, 2.2)
+            BiquadFilter.peaking(sampleRate, 5600.0, 1.0, 0.8)
         } else {
             null
         }
@@ -1025,7 +1028,8 @@ object MasterAudioPipeline {
         val masterDrive = volScale * preAmpGain * ambientScale * eqMakeUp * nightScale * whisperScale
 
         val useRumbleCut = eq != EqPreset.FLAT_PURE && eq != EqPreset.BASS_WARMTH
-        val rampInSamples = if (prefs.fadeInRampEnabled) ((sampleRate * 0.055).toInt()).coerceAtLeast(1) else 0
+        // Keep fade-in at 8ms (anti-click only) so initial plosive/fricative consonants (ক, ছ, স, ত, প) stay crisp.
+        val rampInSamples = if (prefs.fadeInRampEnabled) ((sampleRate * 0.008).toInt()).coerceAtLeast(1) else 0
         val rampOutSamples = ((sampleRate * 0.015).toInt()).coerceAtLeast(1)
 
         var dcPrevIn = 0.0

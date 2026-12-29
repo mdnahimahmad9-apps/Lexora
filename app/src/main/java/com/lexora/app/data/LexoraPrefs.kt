@@ -973,6 +973,16 @@ class LexoraPrefs(context: Context) {
         get() = sp.getBoolean("use_zonos_offline_voice", false)
         set(v) = sp.edit().putBoolean("use_zonos_offline_voice", v).apply()
 
+    /**
+     * Bangla-only TTS switch:
+     * - false (default): use app's built-in female Bangla voice selection.
+     * - true: use phone's System TTS Bangla voice (including male voice).
+     * Does not affect English, Arabic, or any other language.
+     */
+    var useSystemBanglaVoice: Boolean
+        get() = sp.getBoolean("use_system_bangla_voice", false)
+        set(v) = sp.edit().putBoolean("use_system_bangla_voice", v).apply()
+
     var speechRate: Float
         get() = sp.getFloat("speech_rate", 1.0f)
         set(v) = sp.edit().putFloat("speech_rate", v).apply()

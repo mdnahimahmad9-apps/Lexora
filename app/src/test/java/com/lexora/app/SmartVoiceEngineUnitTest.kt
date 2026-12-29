@@ -89,4 +89,44 @@ class SmartVoiceEngineUnitTest {
         assertTrue(SystemTtsVoiceHelper.isFemaleVoiceMeta("en-US-SMTf00"))
         assertFalse(SystemTtsVoiceHelper.isMaleVoiceMeta("en-US-SMTf00"))
     }
+
+    @Test
+    fun banglaOnlySwitchLeavesEnglishAndArabicOnSystemDefault() {
+        assertEquals(
+            SystemTtsVoiceHelper.VoiceSelectionMode.FEMALE_ONLY,
+            SystemTtsVoiceHelper.selectionModeFor("নতুন মেসেজ এসেছে", useSystemBanglaVoice = false)
+        )
+        assertEquals(
+            SystemTtsVoiceHelper.VoiceSelectionMode.SYSTEM_DEFAULT,
+            SystemTtsVoiceHelper.selectionModeFor("নতুন মেসেজ এসেছে", useSystemBanglaVoice = true)
+        )
+        // English and Arabic always follow System TTS regardless of Bangla switch.
+        assertEquals(
+            SystemTtsVoiceHelper.VoiceSelectionMode.SYSTEM_DEFAULT,
+            SystemTtsVoiceHelper.selectionModeFor("New message arrived", useSystemBanglaVoice = false)
+        )
+        assertEquals(
+            SystemTtsVoiceHelper.VoiceSelectionMode.SYSTEM_DEFAULT,
+            SystemTtsVoiceHelper.selectionModeFor("صباح الخير", useSystemBanglaVoice = false)
+        )
+    }
+
+    @Test
+    fun banglaAndArabicPronunciationNormalizationIsSahih() {
+        assertEquals(
+            "আসসালামু আলাইকুম",
+            TextNormalizer.normalizeForSpeech("আস্সালামুআলাইকুম")
+        )
+        assertEquals(
+            "বিসমিল্লাহির রাহ\u200Cমানির রাহিম",
+            TextNormalizer.normalizeForSpeech("বিসমিল্লাহীর রাহমানির রাহীম")
+        )
+        // Bangla virama + ZWJ conjunct (র‍্য) must stay intact.
+        val rya = "র\u200D্য"
+        assertTrue(TextNormalizer.normalizeForSpeech("${rya}াব").contains('\u200D'))
+        // Arabic harakat preserved, tatweel stripped.
+        val ar = TextNormalizer.normalizeForSpeech("بِسْمِ اللَّـــهِ")
+        assertFalse(ar.contains('\u0640'))
+        assertTrue(ar.contains('\u0650'))
+    }
 }

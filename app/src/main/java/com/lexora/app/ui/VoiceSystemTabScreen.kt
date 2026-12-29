@@ -102,6 +102,7 @@ fun VoiceSystemTabScreen(
     var catChimes by remember { mutableStateOf(prefs.categoryChimesEnabled) }
     var hapticAlerts by remember { mutableStateOf(prefs.hapticAlertsEnabled) }
     var mediaBehavior by remember { mutableStateOf(prefs.mediaBehavior) }
+    var useSystemBanglaVoice by remember { mutableStateOf(prefs.useSystemBanglaVoice) }
 
     // Voice Biometrics State
     var bioLockOn by remember { mutableStateOf(OwnerVoiceBiometricEngine.isVoiceLockEnabled(context)) }
@@ -178,6 +179,30 @@ fun VoiceSystemTabScreen(
                     Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(tr(isBn, "টেস্ট", "Test"), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                }
+            }
+        }
+
+        // Bangla-Only Voice Switch (ON = Phone System Voice / Male, OFF = Built-in Female Bangla)
+        item {
+            OsSectionHeader(
+                tr(isBn, "বাংলা ভয়েস সিস্টেম", "Bangla Voice System"),
+                palette,
+                badgeText = if (useSystemBanglaVoice) "SYSTEM" else "FEMALE"
+            )
+            OsBentoCard(palette = palette) {
+                OsToggleRow(
+                    tr(isBn, "বাংলার জন্য ফোনের সিস্টেম ভয়েস (Male)", "Use Phone System Voice for Bangla"),
+                    tr(
+                        isBn,
+                        "অন থাকলে শুধু বাংলা পড়তে ফোনের সিস্টেম ভয়েস চলবে; অফ থাকলে অ্যাপের ইন-বিল্ড বাংলা ফিমেল ভয়েস চলবে। অন্য সব ভাষা ফোনের সিস্টেম ভয়েসেই চলবে।",
+                        "ON: uses phone System TTS for Bangla. OFF: uses built-in female Bangla voice. All other languages follow System TTS."
+                    ),
+                    useSystemBanglaVoice,
+                    palette
+                ) { enabled ->
+                    useSystemBanglaVoice = enabled
+                    prefs.useSystemBanglaVoice = enabled
                 }
             }
         }

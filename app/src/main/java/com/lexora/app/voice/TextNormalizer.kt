@@ -22,8 +22,8 @@ object TextNormalizer {
     )
 
     private val banglaAbbreviations = mapOf(
-        "ড." to "ডাক্তার", "শ্রী." to "শ্রী", "তা." to "তারিখ", "ইং" to "ইংরেজি",
-        "বাং" to "বাংলা", "হি." to "হিজরি", "মো." to "মোহাম্মদ", "মোঃ" to "মোহাম্মদ",
+        "ড." to "ডাক্তার", "ডঃ" to "ডক্টর", "শ্রী." to "শ্রী", "তা." to "তারিখ", "তাং" to "তারিখ",
+        "ইং" to "ইংরেজি", "বাং" to "বাংলা", "হি." to "হিজরি", "মো." to "মোহাম্মদ", "মোঃ" to "মোহাম্মদ",
         "সাং." to "সংখ্যা", "নং" to "নম্বর", "টেলি." to "টেলিফোন", "রোড." to "রোড"
     )
 
@@ -31,16 +31,32 @@ object TextNormalizer {
         "ص" to "صلى الله عليه وسلم", "رح" to "رحمه الله", "د." to "دكتور"
     )
 
+    // Fixes common Bangla TTS G2P mispronunciations (e.g. স্স -> ছ/চ, আ+হ+ম -> রেহমানী রেহিম)
+    // while keeping Bangla conjuncts (যুক্তবর্ণ) and Arabic-origin words Sahih & clear.
+    private val banglaPronunciationFixes: List<Pair<Regex, String>> = listOf(
+        Regex("আ[স্‌]+সালামু\\s*আলাইকুম") to "আসসালামু আলাইকুম",
+        Regex("আসালামু\\s*আলাইকুম") to "আসসালামু আলাইকুম",
+        Regex("ওয়া\\s*আলাইকুমু[স্‌]+\\s*সালাম|ওয়ালাইকুমু[স্‌]+\\s*সালাম|ওয়ালাইকুম\\s*আসসালাম") to "ওয়া আলাইকুমুস সালাম",
+        Regex("বিসমিল্লাহ[িী][র্র]?\\s*র[াে]?হ্?মানি[র্র]?\\s*র[াে]?হ[ীি]ম") to "বিসমিল্লাহির রাহ\u200Cমানির রাহিম",
+        Regex("আলহামদু\\s*লিল্লাহ|আলহামদুলিল্লাহ") to "আলহামদু লিল্লাহ",
+        Regex("ইন\\s*শা\\s*আল্লাহ|ইনশাআল্লাহ") to "ইনশা আল্লাহ",
+        Regex("মা\\s*শা\\s*আল্লাহ|মাশাআল্লাহ") to "মাশা আল্লাহ",
+        Regex("আল্লাহু\\s*আকবার|আল্লাহুআকবার") to "আল্লাহু আকবার",
+        Regex("সাল্লাল্লাহু\\s*আলাইহি\\s*ওয়া\\s*সাল্লাম|সাল্লাল্লাহু\\s*আলাইহি\\s*ওয়াসাল্লাম") to "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম"
+    )
+
     private val markdownChars = Regex("[*_`~#>\\[\\]()|]")
-    private val emoji = Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0F}\\x{200D}]")
+    private val emoji = Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0F}]")
     private val multiSpace = Regex("[\\s\\u00A0]+")
+    private val strayJoiners = Regex("(?<!\\u09CD)[\\u200C\\u200D](?!\\u09CD)")
 
     fun nfcNormalize(text: String): String = nfc.normalize(text)
 
-    /** Removes markdown, emoji and control characters. Keeps letters, digits, punctuation, diacritics. */
+    /** Removes markdown, emoji, tatweel and control characters while preserving Bangla virama joiners & Arabic harakat. */
     fun clean(text: String): String {
         var s = nfcNormalize(text)
-        s = s.replace("\u200C", "").replace("\u200D", "")
+        s = strayJoiners.replace(s, "")
+        s = s.replace("\u0640", "") // Arabic tatweel/kashida
         s = emoji.replace(s, " ")
         s = markdownChars.replace(s, " ")
         s = s.replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]"), " ")
@@ -95,11 +111,20 @@ object TextNormalizer {
     /** Full pipeline for display/storage. */
     fun normalizeForDisplay(text: String): String = shieldArabic(clean(text))
 
+    /** Normalizes Bangla words/conjuncts for accurate, Sahih TTS pronunciation. */
+    fun normalizeBanglaPronunciation(text: String): String {
+        var s = text
+        for ((pattern, replacement) in banglaPronunciationFixes) {
+            s = pattern.replace(s, replacement)
+        }
+        return s
+    }
+
     /** Expands abbreviations, times and currency so TTS reads them naturally. */
     fun expandForSpeech(text: String): String {
-        var s = text
+        var s = normalizeBanglaPronunciation(text)
         for ((k, v) in englishAbbreviations) {
-            s = s.replace(k, v, ignoreCase = false)
+            s = Regex("(?<![\\p{L}])" + Regex.escape(k)).replace(s, v)
         }
         for ((k, v) in banglaAbbreviations) s = s.replace(k, v)
         for ((k, v) in arabicAbbreviations) {
@@ -109,7 +134,7 @@ object TextNormalizer {
         s = Regex("\\b(\\d{1,2}):(\\d{2})\\b").replace(s) { m ->
             val h = m.groupValues[1]
             val min = m.groupValues[2]
-            if (min == "00") "$h o'clock".replace("o'clock", "") + " " + h else "$h $min"
+            if (min == "00") " $h " else "$h $min"
         }
         // Currency symbols
         s = s.replace("৳", " টাকা ").replace("$", " dollar ").replace("€", " euro ")

@@ -228,7 +228,7 @@ class IslamicVoiceService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun applyLanguageAndVoice(engine: TextToSpeech, text: String) {
-        com.lexora.app.voice.SystemTtsVoiceHelper.applyForText(engine, text)
+        com.lexora.app.voice.SystemTtsVoiceHelper.applyForText(engine, text, prefs.useSystemBanglaVoice)
         runCatching {
             engine.setSpeechRate(prefs.speechRate.coerceIn(0.5f, 2.0f))
             engine.setPitch(prefs.speechPitch.coerceIn(0.6f, 1.6f))

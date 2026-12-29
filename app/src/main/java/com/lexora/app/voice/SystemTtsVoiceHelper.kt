@@ -85,7 +85,73 @@ object SystemTtsVoiceHelper {
             ?: nonMaleVoices.firstOrNull()
     }
 
-    fun applyForText(tts: TextToSpeech, text: String) {
+    private fun pickBestSystemVoice(voices: List<Voice>, targetLang: String): Voice? {
+        val langVoices = voices.filter {
+            it.locale?.language.equals(targetLang, ignoreCase = true)
+        }
+        return langVoices.firstOrNull { !it.isNetworkConnectionRequired }
+            ?: langVoices.firstOrNull()
+    }
+
+    private fun applySystemVoiceForLang(
+        tts: TextToSpeech,
+        targetLang: String,
+        fallbackLocale: Locale,
+        defaultVoice: Voice?,
+        currentVoice: Voice?,
+        allVoices: List<Voice>
+    ) {
+        if (defaultVoice != null &&
+            defaultVoice.locale?.language.equals(targetLang, ignoreCase = true)
+        ) {
+            if (currentVoice?.name != defaultVoice.name) {
+                runCatching { tts.voice = defaultVoice }
+            }
+            return
+        }
+
+        if (currentVoice != null &&
+            currentVoice.locale?.language.equals(targetLang, ignoreCase = true)
+        ) {
+            return
+        }
+
+        val bestVoice = pickBestSystemVoice(allVoices, targetLang)
+        if (bestVoice != null) {
+            if (currentVoice?.name != bestVoice.name) {
+                runCatching { tts.voice = bestVoice }
+            }
+            return
+        }
+
+        if (allVoices.isEmpty()) {
+            runCatching {
+                if (tts.isLanguageAvailable(fallbackLocale) >= TextToSpeech.LANG_AVAILABLE) {
+                    tts.language = fallbackLocale
+                }
+            }
+        }
+    }
+
+    internal enum class VoiceSelectionMode {
+        FEMALE_ONLY,
+        SYSTEM_DEFAULT
+    }
+
+    internal fun selectionModeFor(text: String, useSystemBanglaVoice: Boolean): VoiceSelectionMode {
+        val hasBangla = text.any { it in '\u0980'..'\u09FF' }
+        return if (hasBangla && !useSystemBanglaVoice) {
+            VoiceSelectionMode.FEMALE_ONLY
+        } else {
+            VoiceSelectionMode.SYSTEM_DEFAULT
+        }
+    }
+
+    fun applyForText(
+        tts: TextToSpeech,
+        text: String,
+        useSystemBanglaVoice: Boolean = false
+    ) {
         val hasBangla = text.any { it in '\u0980'..'\u09FF' }
         val hasArabic = text.any {
             it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' ||
@@ -97,66 +163,60 @@ object SystemTtsVoiceHelper {
             runCatching { tts.voices?.toList().orEmpty() }.getOrDefault(emptyList())
         }
 
-        if (!hasBangla && !hasArabic) {
-            // Use the user's System TTS default voice ONLY if it is English and NOT male.
-            if (defaultVoice != null &&
-                defaultVoice.locale?.language.equals("en", ignoreCase = true) &&
-                !isMaleVoice(defaultVoice)
-            ) {
-                if (currentVoice?.name != defaultVoice.name) {
-                    runCatching { tts.voice = defaultVoice }
-                }
-                return
-            }
-
-            // If currentVoice is already a confirmed female English voice, keep it.
-            if (currentVoice != null &&
-                currentVoice.locale?.language.equals("en", ignoreCase = true) &&
-                isFemaleVoice(currentVoice)
-            ) {
-                return
-            }
-
-            val bestEn = pickBestFemaleVoice(allVoices, "en")
-            if (bestEn != null) {
-                if (currentVoice?.name != bestEn.name) {
-                    runCatching { tts.voice = bestEn }
-                }
-                return
-            }
-
-            // Only fall back to Locale.US if the engine exposed no voice list at all.
-            if (allVoices.isEmpty()) {
-                runCatching {
-                    if (tts.isLanguageAvailable(Locale.US) >= TextToSpeech.LANG_AVAILABLE) {
-                        tts.language = Locale.US
-                    }
-                }
+        // Non-Bangla languages (English, Arabic, etc.) always use whatever is set in System TTS.
+        if (!hasBangla) {
+            if (hasArabic) {
+                applySystemVoiceForLang(
+                    tts = tts,
+                    targetLang = "ar",
+                    fallbackLocale = Locale.forLanguageTag("ar-SA"),
+                    defaultVoice = defaultVoice,
+                    currentVoice = currentVoice,
+                    allVoices = allVoices
+                )
+            } else {
+                applySystemVoiceForLang(
+                    tts = tts,
+                    targetLang = "en",
+                    fallbackLocale = Locale.US,
+                    defaultVoice = defaultVoice,
+                    currentVoice = currentVoice,
+                    allVoices = allVoices
+                )
             }
             return
         }
 
-        val targetLang = if (hasBangla) "bn" else "ar"
+        // Bangla-only switch ON: use phone's System TTS Bangla voice (including male).
+        if (useSystemBanglaVoice) {
+            applySystemVoiceForLang(
+                tts = tts,
+                targetLang = "bn",
+                fallbackLocale = Locale.forLanguageTag("bn-BD"),
+                defaultVoice = defaultVoice,
+                currentVoice = currentVoice,
+                allVoices = allVoices
+            )
+            return
+        }
 
-        // Keep currentVoice only if it is already for targetLang AND confirmed female.
+        // Bangla-only switch OFF (default): use app's built-in female Bangla voice selection.
         if (currentVoice != null &&
-            currentVoice.locale?.language.equals(targetLang, ignoreCase = true) &&
+            currentVoice.locale?.language.equals("bn", ignoreCase = true) &&
             isFemaleVoice(currentVoice)
         ) {
             return
         }
 
-        // If the user's own default voice speaks targetLang and is not male, prefer it
-        // unless a confirmed female voice exists when defaultVoice is unconfirmed.
         if (defaultVoice != null &&
-            defaultVoice.locale?.language.equals(targetLang, ignoreCase = true) &&
+            defaultVoice.locale?.language.equals("bn", ignoreCase = true) &&
             isFemaleVoice(defaultVoice)
         ) {
             runCatching { tts.voice = defaultVoice }
             return
         }
 
-        val bestVoice = pickBestFemaleVoice(allVoices, targetLang)
+        val bestVoice = pickBestFemaleVoice(allVoices, "bn")
         if (bestVoice != null) {
             if (currentVoice?.name != bestVoice.name) {
                 runCatching { tts.voice = bestVoice }
@@ -164,18 +224,16 @@ object SystemTtsVoiceHelper {
             return
         }
 
-        // If defaultVoice speaks targetLang and is not male, use it before falling back.
         if (defaultVoice != null &&
-            defaultVoice.locale?.language.equals(targetLang, ignoreCase = true) &&
+            defaultVoice.locale?.language.equals("bn", ignoreCase = true) &&
             !isMaleVoice(defaultVoice)
         ) {
             runCatching { tts.voice = defaultVoice }
             return
         }
 
-        // Fallback only if no voice list was returned by the engine.
         if (allVoices.isEmpty()) {
-            val desired = if (hasBangla) Locale.forLanguageTag("bn-BD") else Locale.forLanguageTag("ar-SA")
+            val desired = Locale.forLanguageTag("bn-BD")
             runCatching {
                 if (tts.isLanguageAvailable(desired) >= TextToSpeech.LANG_AVAILABLE) {
                     tts.language = desired
