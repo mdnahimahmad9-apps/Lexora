@@ -161,14 +161,15 @@ class LexoraCoreUnitTest {
     }
 
     @Test
-    fun prismSystemTabs_containAllElevenDisciplinedSystems() {
+    fun prismSystemTabs_containAllTwelveDisciplinedSystems() {
         val tabs = LexoraSystemTab.entries
-        assertEquals(11, tabs.size)
-        assertEquals(11, tabs.map { it.titleEn }.distinct().size)
-        assertEquals(11, tabs.map { it.titleBn }.distinct().size)
+        assertEquals(12, tabs.size)
+        assertEquals(12, tabs.map { it.titleEn }.distinct().size)
+        assertEquals(12, tabs.map { it.titleBn }.distinct().size)
         assertTrue(tabs.contains(LexoraSystemTab.KNOWLEDGE))
         assertTrue(tabs.contains(LexoraSystemTab.CALENDAR))
         assertTrue(tabs.contains(LexoraSystemTab.RAMADAN))
+        assertTrue(tabs.contains(LexoraSystemTab.APPEARANCE))
     }
 
     @Test
