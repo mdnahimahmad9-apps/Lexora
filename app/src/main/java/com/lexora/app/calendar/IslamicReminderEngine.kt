@@ -92,10 +92,7 @@ object IslamicSchedulePlanner {
         else -> emptyList()
     }
 
-    fun buildPrayerTimes(
-        schedules: List<VoiceSchedule>,
-        ramadanToday: RamadanDay? = null
-    ): List<PrayerTime> {
+    fun buildPrayerTimes(schedules: List<VoiceSchedule>): List<PrayerTime> {
         return defaultPrayers.map { def ->
             val found = schedules.firstOrNull { sch ->
                 if (!sch.enabled) return@firstOrNull false
@@ -105,17 +102,7 @@ object IslamicSchedulePlanner {
                     def.nameEn.lowercase(Locale.ENGLISH).let { lbl.contains(it) }
                 hasKey && kws.any { lbl.contains(it) }
             }
-            if (found != null) {
-                def.copy(hour = found.startHour.coerceIn(0, 23), minute = found.startMinute.coerceIn(0, 59))
-            } else if (ramadanToday != null && def.key == "fajr") {
-                val t = RamadanCalendarEngine.parseTimeToLocalTime(ramadanToday.sehri)
-                if (t != null) def.copy(hour = t.hour, minute = t.minute) else def
-            } else if (ramadanToday != null && def.key == "maghrib") {
-                val t = RamadanCalendarEngine.parseTimeToLocalTime(ramadanToday.iftar)
-                if (t != null) def.copy(hour = t.hour, minute = t.minute) else def
-            } else {
-                def
-            }
+            if (found != null) def.copy(hour = found.startHour.coerceIn(0, 23), minute = found.startMinute.coerceIn(0, 59)) else def
         }
     }
 
@@ -451,14 +438,13 @@ object IslamicReminderEngine {
         val prefs = LexoraPrefs(appCtx)
         val s = settingsFrom(prefs)
         if (!s.masterEnabled) return emptyList()
+        val prayers = IslamicSchedulePlanner.buildPrayerTimes(prefs.getVoiceSchedules())
         val ramadanByDate = RamadanCalendarEngine.loadDays(appCtx).associateBy { it.isoDate }
-        val startDate = from.toLocalDate()
         val out = mutableListOf<IslamicReminderEvent>()
+        val startDate = from.toLocalDate()
         for (offset in 0 until days.coerceIn(1, 7)) {
             val d = startDate.plusDays(offset.toLong())
-            val rDay = ramadanByDate[d.toString()]
-            val prayers = IslamicSchedulePlanner.buildPrayerTimes(prefs.getVoiceSchedules(), rDay)
-            out.addAll(IslamicSchedulePlanner.dayEvents(d, rDay, prayers, s))
+            out.addAll(IslamicSchedulePlanner.dayEvents(d, ramadanByDate[d.toString()], prayers, s))
         }
         return out.sortedBy { it.triggerAt }
     }
@@ -497,13 +483,12 @@ object IslamicReminderEngine {
     fun buildPrayerAnswer(context: Context, query: String, isBn: Boolean, now: LocalDateTime = LocalDateTime.now()): String {
         val appCtx = context.applicationContext
         val prefs = LexoraPrefs(appCtx)
-        val today = now.toLocalDate()
-        val ramadanToday = RamadanCalendarEngine.loadDays(appCtx).firstOrNull { it.isoDate == today.toString() }
-        val prayers = IslamicSchedulePlanner.buildPrayerTimes(prefs.getVoiceSchedules(), ramadanToday)
+        val prayers = IslamicSchedulePlanner.buildPrayerTimes(prefs.getVoiceSchedules())
         val lower = query.lowercase(Locale.ENGLISH)
         val selected = prayers.firstOrNull { p ->
-            IslamicSchedulePlanner.prayerKeywords(p.key).any { lower.contains(it) || query.contains(it) }
+            IslamicSchedulePlanner.prayerKeywords(p.key).any { lower.contains(it) }
         }
+        val today = now.toLocalDate()
 
         fun spokenAt(p: PrayerTime, date: LocalDate): String =
             if (isBn) IslamicSchedulePlanner.spokenTimeBn(LocalTime.of(p.hour, p.minute))

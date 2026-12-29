@@ -39,10 +39,8 @@ import com.lexora.app.engine.StudioChimeEngine
 import com.lexora.app.security.AntiTheftManager
 import com.lexora.app.voice.ClosedDomainVoiceRouter
 import com.lexora.app.voice.NativeWakeBridge
-import com.lexora.app.voice.zonos.ZonosNotificationEngine
 import com.lexora.app.voice.OwnerVoiceBiometricEngine
 import com.lexora.app.voice.SherpaAssetModelManager
-import com.lexora.app.voice.TtsLanguageRouter
 import com.lexora.app.voice.VoiceAnswerPayload
 import com.lexora.app.voice.VoiceSlot
 import com.k2fsa.sherpa.onnx.FeatureConfig
@@ -228,7 +226,7 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
 
         val notif = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lexora_tile)
-            .setContentTitle(if (prefs.appLanguage == "bn") "Lexora ভয়েস ওয়েক • সক্রিয়" else "Lexora Voice Wake • Active")
+            .setContentTitle(if (prefs.appLanguage == "bn") "Lexora ভয়েস ওয়েক • সক্রিয়" else "Lexora Neural Voice • Active")
             .setContentText(if (prefs.appLanguage == "bn") "সিলেরো VAD + ভয়েস বায়োমেট্রিক + অফলাইন AI" else "Silero VAD + Voice Biometrics + Offline AI")
             .setContentIntent(openPi)
             .setOngoing(true)
@@ -247,8 +245,6 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             ttsReady = true
-            val targetLoc = if (prefs.appLanguage == "bn") Locale.forLanguageTag("bn-BD") else Locale.ENGLISH
-            runCatching { tts?.language = targetLoc }
         }
     }
 
@@ -817,62 +813,37 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
     }
 
     private fun speakInstantPayload(payload: VoiceAnswerPayload) {
-        val resolvedLang = TtsLanguageRouter.resolveLanguage(prefs, payload.text, payload.isBangla)
-        val useZonos = TtsLanguageRouter.useZonosVoice(applicationContext, prefs)
         val engine = tts
-        if (!useZonos && (!ttsReady || engine == null)) {
+        if (!ttsReady || engine == null) {
             releaseShortWakeLock()
             return
-        }
-        val locale = TtsLanguageRouter.localeFor(resolvedLang)
-        val finishSpeak: () -> Unit = {
-            _wakeTelemetry.update {
-                it.copy(state = if (loopRunning.get()) WakeState.LISTENING else WakeState.STOPPED)
-            }
-            releaseShortWakeLock()
-        }
-        val speakWithSystemTts: () -> Unit = {
-            if (engine != null && ttsReady) {
-                runCatching {
-                    val currentVoiceLang = engine.voice?.locale?.language
-                    if (currentVoiceLang == null || !currentVoiceLang.equals(locale.language, ignoreCase = true)) {
-                        engine.language = locale
-                    }
-                    engine.setSpeechRate(prefs.speechRate)
-                    engine.setPitch(prefs.speechPitch)
-                }
-                MasterAudioPipeline.speak(
-                    context = applicationContext,
-                    tts = engine,
-                    text = payload.text,
-                    prefs = prefs,
-                    priority = 100,
-                    chimeStyle = ChimeStyle.AERO_PING,
-                    effectiveRate = prefs.speechRate,
-                    effectiveLocaleTag = locale.toLanguageTag(),
-                    onComplete = finishSpeak,
-                    onEngineError = { releaseShortWakeLock() }
-                )
-            } else {
-                finishSpeak()
-            }
         }
         acquireShortWakeLock()
         mainHandler.post {
             _wakeTelemetry.update { it.copy(state = WakeState.SPEAKING) }
-            if (useZonos) {
-                ZonosNotificationEngine.speak(
-                    context = applicationContext,
-                    text = payload.text,
-                    prefs = prefs,
-                    priority = 100,
-                    interrupt = true,
-                    onComplete = finishSpeak,
-                    onFallbackToSystemTts = { mainHandler.post { speakWithSystemTts() } }
-                )
-            } else {
-                speakWithSystemTts()
+            runCatching {
+                engine.setSpeechRate(prefs.speechRate)
+                engine.setPitch(prefs.speechPitch)
             }
+            MasterAudioPipeline.speak(
+                context = applicationContext,
+                tts = engine,
+                text = payload.text,
+                prefs = prefs,
+                priority = 100,
+                chimeStyle = ChimeStyle.AERO_PING,
+                effectiveRate = prefs.speechRate,
+                effectiveLocaleTag = "",
+                onComplete = {
+                    _wakeTelemetry.update {
+                        it.copy(state = if (loopRunning.get()) WakeState.LISTENING else WakeState.STOPPED)
+                    }
+                    releaseShortWakeLock()
+                },
+                onEngineError = {
+                    releaseShortWakeLock()
+                }
+            )
         }
     }
 

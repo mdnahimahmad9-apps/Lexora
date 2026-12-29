@@ -41,11 +41,10 @@ object HashingEmbedder {
         val out = ArrayList<String>()
         val sb = StringBuilder()
         for (c in text.lowercase()) {
-            val type = Character.getType(c.code)
-            val isWordChar = c.isLetterOrDigit() ||
-                type == Character.NON_SPACING_MARK.toInt() ||
+            val type = Character.getType(c)
+            val isMark = type == Character.NON_SPACING_MARK.toInt() ||
                 type == Character.COMBINING_SPACING_MARK.toInt()
-            if (isWordChar) {
+            if (c.isLetterOrDigit() || isMark) {
                 sb.append(c)
             } else if (sb.isNotEmpty()) {
                 if (sb.length >= 2 || (sb.length == 1 && sb[0] in '\u0980'..'\u09FF')) out.add(sb.toString())

@@ -499,15 +499,16 @@ fun LexoraJewelLogo(palette: LexoraPalette, sizeDp: Dp = 44.dp) {
             size = Size(s * 0.48f, s * 0.48f),
             cornerRadius = CornerRadius(s * 0.1f, s * 0.1f)
         )
-        val lPath = Path().apply {
-            moveTo(s * 0.42f, s * 0.35f)
-            lineTo(s * 0.42f, s * 0.64f)
+        val n = Path().apply {
+            moveTo(s * 0.38f, s * 0.64f)
+            lineTo(s * 0.38f, s * 0.36f)
             lineTo(s * 0.62f, s * 0.64f)
+            lineTo(s * 0.62f, s * 0.36f)
         }
         drawPath(
-            path = lPath,
+            path = n,
             brush = Brush.linearGradient(listOf(Color.White, palette.primary, palette.secondary)),
-            style = Stroke(width = s * 0.07f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            style = Stroke(width = s * 0.065f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
     }
 }

@@ -384,11 +384,11 @@ fun ApexCalendarScreen(
                             val ans = CalendarQuestionAnswerer.answer(context, questionText, defaultIsBn = isBn)
                             answerText = ans
                             com.lexora.app.voice.SmartMultilingualVoiceEngine.speak(
-                                context = context,
-                                tts = tts,
-                                text = ans,
-                                prefs = prefs,
-                                priority = com.lexora.app.voice.SpeakPriority.URGENT
+                                context,
+                                tts,
+                                ans,
+                                prefs,
+                                com.lexora.app.voice.SpeakPriority.URGENT
                             )
                         }
                         .padding(horizontal = 14.dp, vertical = 12.dp)

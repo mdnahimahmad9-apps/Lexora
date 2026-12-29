@@ -35,42 +35,36 @@ object BookImporter {
     )
 
     suspend fun import(context: Context, uri: Uri): BookImportResult = withContext(Dispatchers.IO) {
-        val tmp = File.createTempFile("lexora_book_", ".bin", context.cacheDir)
+        val appCtx = context.applicationContext
+        val tmp = File.createTempFile("lexora_book_", ".bin", appCtx.cacheDir)
         try {
-            val appCtx = context.applicationContext
             val displayName = queryDisplayName(appCtx, uri) ?: "book"
-            val copiedBytes = appCtx.contentResolver.openInputStream(uri)?.use { input ->
+            val copied = appCtx.contentResolver.openInputStream(uri)?.use { input ->
                 tmp.outputStream().use { out -> input.copyTo(out, 64 * 1024) }
             } ?: return@withContext BookImportResult(null, "The file could not be opened")
-            if (copiedBytes <= 0L || tmp.length() <= 0L) {
+            if (copied <= 0L || tmp.length() == 0L) {
                 return@withContext BookImportResult(null, "The file is empty")
             }
 
             val baseName = displayName.substringBeforeLast('.', displayName).ifBlank { "Untitled" }
             val lowerName = displayName.lowercase()
-            val mime = runCatching { appCtx.contentResolver.getType(uri).orEmpty().lowercase() }.getOrDefault("")
-
-            val headBytes = ByteArray(2048)
-            val headLen = tmp.inputStream().use { it.read(headBytes) }.coerceAtLeast(0)
-            val isZip = headLen > 4 && headBytes[0] == 'P'.code.toByte() && headBytes[1] == 'K'.code.toByte()
-            val head = String(headBytes, 0, headLen, Charsets.ISO_8859_1).trimStart()
+            val headerBytes = ByteArray(minOf(2048L, tmp.length()).toInt())
+            tmp.inputStream().use { it.read(headerBytes) }
+            val isZip = headerBytes.size > 4 && headerBytes[0] == 'P'.code.toByte() && headerBytes[1] == 'K'.code.toByte()
+            val head = String(headerBytes, Charsets.ISO_8859_1).trimStart()
 
             val parsed: Parsed = when {
-                mime.startsWith("image/") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg") ||
-                    lowerName.endsWith(".png") || lowerName.endsWith(".webp") ->
-                    parseImageBook(appCtx, uri, baseName)
-                lowerName.endsWith(".pdf") || mime == "application/pdf" || head.startsWith("%PDF") ->
-                    parsePdfFile(appCtx, tmp, baseName)
-                lowerName.endsWith(".epub") || mime.contains("epub") || isZip ->
-                    parseEpubFile(tmp, baseName) ?: run {
+                lowerName.endsWith(".pdf") || head.startsWith("%PDF") -> parsePdf(appCtx, tmp, baseName)
+                lowerName.endsWith(".epub") || isZip -> {
+                    val bytes = tmp.readBytes()
+                    parseEpub(bytes, baseName) ?: run {
                         if (lowerName.endsWith(".epub")) throw IllegalStateException("This EPUB could not be read")
-                        if (isZip) throw IllegalStateException("Unsupported ZIP archive (please use PDF, EPUB, TXT, MD, JSON, or Image)")
-                        val bytes = tmp.readBytes()
                         parseTxt(decodeText(bytes), baseName, "TXT")
                     }
+                }
                 lowerName.endsWith(".json") || head.startsWith("{") || head.startsWith("[") -> {
-                    val text = decodeText(tmp.readBytes())
-                    parseJson(text, baseName) ?: parseTxt(text, baseName, "JSON")
+                    val raw = decodeText(tmp.readBytes())
+                    parseJson(raw, baseName) ?: parseTxt(raw, baseName, "JSON")
                 }
                 else -> parseTxt(decodeText(tmp.readBytes()), baseName, "TXT")
             }
@@ -97,8 +91,8 @@ object BookImporter {
             )
             HybridSearch.rebuildNativeIndex(appCtx)
             BookImportResult(saved, null)
-        } catch (t: Throwable) {
-            BookImportResult(null, "Import failed: ${t.message ?: t.javaClass.simpleName}")
+        } catch (e: Exception) {
+            BookImportResult(null, "Import failed: ${e.message ?: "unknown error"}")
         } finally {
             runCatching { tmp.delete() }
         }
@@ -114,23 +108,10 @@ object BookImporter {
 
     // ---------- formats ----------
 
-    private fun parseImageBook(context: Context, uri: Uri, baseName: String): Parsed {
-        val bmp = com.lexora.app.calendar.CalendarOcrUtils.decodeSampled(context, uri)
-            ?: throw IllegalStateException("Could not decode image")
-        return try {
-            val raw = com.lexora.app.calendar.TripleCalendarEngine.runTesseractBanglaArabicOcr(context, bmp)
-            val clean = BookSanitizer.sanitize(raw)
-            val specs = if (clean.length >= 10) {
-                chunkText(clean).map { Spec(chapter = "পৃষ্ঠা 1", pageLabel = "পৃষ্ঠা 1", text = it) }
-            } else emptyList()
-            Parsed(baseName, null, "IMAGE", 1, specs)
-        } finally {
-            runCatching { bmp.recycle() }
-        }
-    }
-
-    private fun parsePdfFile(context: Context, pdfFile: File, baseName: String): Parsed {
+    private fun parsePdf(context: Context, pdfFile: File, baseName: String): Parsed {
         val doc = Document.openDocument(pdfFile.absolutePath, "application/pdf")
+        var pdfRenderer: android.graphics.pdf.PdfRenderer? = null
+        var pfd: android.os.ParcelFileDescriptor? = null
         try {
             val title = runCatching { doc.getMetaData(Document.META_INFO_TITLE) }.getOrNull()
                 ?.trim()?.takeIf { it.isNotBlank() } ?: baseName
@@ -138,10 +119,8 @@ object BookImporter {
                 ?.trim()?.takeIf { it.isNotBlank() }
             val pageCount = doc.countPages()
             val specs = ArrayList<Spec>()
-            val emptyPages = ArrayList<Int>()
-
             for (p in 1..pageCount) {
-                val text = runCatching {
+                var text = runCatching {
                     val page = doc.loadPage(p - 1)
                     try {
                         extractPageText(page)
@@ -149,54 +128,51 @@ object BookImporter {
                         runCatching { page.destroy() }
                     }
                 }.getOrDefault("")
-                val clean = BookSanitizer.sanitize(text)
+                var clean = BookSanitizer.sanitize(text)
+                // Scanned PDF fallback: render page & run offline Tesseract OCR when text layer is empty
                 if (clean.length < 25) {
-                    emptyPages.add(p)
-                    continue
-                }
-                chunkText(clean).forEach { part ->
-                    specs.add(Spec(chapter = "পৃষ্ঠা $p", pageLabel = "পৃষ্ঠা $p", text = part))
-                }
-            }
-
-            // Scanned/image PDF fallback: OCR pages that had no embedded text
-            if (specs.isEmpty() && emptyPages.isNotEmpty()) {
-                runCatching {
-                    android.os.ParcelFileDescriptor.open(pdfFile, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                        val renderer = android.graphics.pdf.PdfRenderer(pfd)
-                        try {
-                            val maxOcrPages = minOf(renderer.pageCount, 40)
-                            for (idx in 0 until maxOcrPages) {
-                                val page = renderer.openPage(idx)
-                                val scale = 2
-                                val bmp = android.graphics.Bitmap.createBitmap(
-                                    (page.width * scale).coerceAtLeast(1),
-                                    (page.height * scale).coerceAtLeast(1),
-                                    android.graphics.Bitmap.Config.ARGB_8888
-                                )
-                                bmp.eraseColor(android.graphics.Color.WHITE)
-                                page.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                page.close()
-                                val ocr = runCatching {
-                                    com.lexora.app.calendar.TripleCalendarEngine.runTesseractBanglaArabicOcr(context, bmp)
-                                }.getOrDefault("")
-                                runCatching { bmp.recycle() }
-                                val clean = BookSanitizer.sanitize(ocr)
-                                if (clean.length >= 15) {
-                                    val pNum = idx + 1
-                                    chunkText(clean).forEach { part ->
-                                        specs.add(Spec(chapter = "পৃষ্ঠা $pNum", pageLabel = "পৃষ্ঠা $pNum", text = part))
-                                    }
-                                }
-                            }
-                        } finally {
-                            runCatching { renderer.close() }
+                    val ocrText = runCatching {
+                        if (pdfRenderer == null) {
+                            pfd = android.os.ParcelFileDescriptor.open(pdfFile, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                            pdfRenderer = android.graphics.pdf.PdfRenderer(pfd!!)
                         }
+                        val r = pdfRenderer!!
+                        if (p - 1 < r.pageCount) {
+                            val rPage = r.openPage(p - 1)
+                            val w = (rPage.width * 2).coerceIn(1, 2200)
+                            val h = (rPage.height * 2).coerceIn(1, 2200)
+                            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                            try {
+                                bmp.eraseColor(android.graphics.Color.WHITE)
+                                rPage.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                rPage.close()
+                                val safe = com.lexora.app.calendar.CalendarOcrUtils.downscale(
+                                    bmp, com.lexora.app.calendar.CalendarOcrUtils.MAX_OCR_DIM
+                                )
+                                try {
+                                    com.lexora.app.calendar.TripleCalendarEngine.runTesseractBanglaArabicOcr(context, safe)
+                                } finally {
+                                    if (safe !== bmp) runCatching { safe.recycle() }
+                                }
+                            } finally {
+                                runCatching { bmp.recycle() }
+                            }
+                        } else ""
+                    }.getOrDefault("")
+                    if (ocrText.isNotBlank()) {
+                        clean = BookSanitizer.sanitize(ocrText)
                     }
+                }
+                if (clean.length < 25) continue
+                val parts = chunkText(clean)
+                parts.forEach { part ->
+                    specs.add(Spec(chapter = "পৃষ্ঠা $p", pageLabel = "পৃষ্ঠা $p", text = part))
                 }
             }
             return Parsed(title, author, "PDF", pageCount, specs)
         } finally {
+            runCatching { pdfRenderer?.close() }
+            runCatching { pfd?.close() }
             runCatching { doc.destroy() }
         }
     }
@@ -219,20 +195,19 @@ object BookImporter {
         }
     }
 
-    private fun parseEpubFile(epubFile: File, baseName: String): Parsed? {
+    private fun parseEpub(bytes: ByteArray, baseName: String): Parsed? {
         val entries = LinkedHashMap<String, ByteArray>()
         runCatching {
-            java.util.zip.ZipFile(epubFile).use { zf ->
-                val enumEntries = zf.entries()
-                while (enumEntries.hasMoreElements()) {
-                    val e = enumEntries.nextElement()
-                    if (e.isDirectory) continue
-                    val n = e.name.lowercase()
-                    val isTextEntry = n == "mimetype" || n.endsWith(".xml") || n.endsWith(".opf") ||
-                        n.endsWith(".xhtml") || n.endsWith(".html") || n.endsWith(".htm") || n.endsWith(".ncx")
-                    if (!isTextEntry) continue
-                    if (e.size > 4L * 1024 * 1024) continue
-                    zf.getInputStream(e).use { entries[e.name] = it.readBytes() }
+            ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
+                var e = zis.nextEntry
+                while (e != null) {
+                    if (!e.isDirectory) {
+                        val out = ByteArrayOutputStream()
+                        zis.copyTo(out)
+                        entries[e.name] = out.toByteArray()
+                    }
+                    zis.closeEntry()
+                    e = zis.nextEntry
                 }
             }
         }

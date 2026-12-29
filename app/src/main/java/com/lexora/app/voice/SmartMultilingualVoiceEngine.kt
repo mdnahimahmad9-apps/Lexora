@@ -61,11 +61,11 @@ object SmartMultilingualVoiceEngine {
         Thread(r, "LexoraSmartVoice").apply { isDaemon = true }
     }
 
-    /** Cleans text and shields Arabic runs so word order never flips. */
+    /** Cleans text, applies pronunciation/abbreviation normalization, and shields Arabic runs. */
     fun prepare(text: String): String {
-        val cleaned = TextNormalizer.clean(text)
-        if (cleaned.isEmpty()) return ""
-        return TextNormalizer.shieldArabic(cleaned)
+        val normalized = TextNormalizer.normalizeForSpeech(text)
+        if (normalized.isEmpty()) return ""
+        return TextNormalizer.shieldArabic(normalized)
     }
 
     /** Splits mixed text into language runs, in reading order. */
@@ -93,30 +93,7 @@ object SmartMultilingualVoiceEngine {
         prefs: LexoraPrefs,
         priority: SpeakPriority = SpeakPriority.NORMAL
     ) {
-        val raw = text.trim()
-        if (raw.isEmpty()) return
         val appCtx = context.applicationContext
-        if (TtsLanguageRouter.useZonosVoice(appCtx, prefs)) {
-            val zonosPriority = when (priority) {
-                SpeakPriority.URGENT -> 100
-                SpeakPriority.NORMAL -> 50
-                SpeakPriority.LOW -> 20
-            }
-            val preparedFallback = prepare(raw)
-            com.lexora.app.voice.zonos.ZonosNotificationEngine.speak(
-                context = appCtx,
-                text = raw,
-                prefs = prefs,
-                priority = zonosPriority,
-                interrupt = priority == SpeakPriority.URGENT,
-                onFallbackToSystemTts = {
-                    if (preparedFallback.isNotEmpty()) {
-                        speakNow(appCtx, tts, preparedFallback, prefs)
-                    }
-                }
-            )
-            return
-        }
         val prepared = prepare(text)
         if (prepared.isEmpty()) return
         if (priority == SpeakPriority.URGENT) {
@@ -132,7 +109,6 @@ object SmartMultilingualVoiceEngine {
     /** Drops every queued sentence. The sentence already playing is not cut. */
     fun flush() {
         queue.clear()
-        runCatching { com.lexora.app.voice.zonos.ZonosNotificationEngine.flushQueue() }
     }
 
     fun pendingCount(): Int = queue.size
@@ -166,9 +142,8 @@ object SmartMultilingualVoiceEngine {
         }
     }
 
-    /** Frees the ZONOS3-Mini native engine when requested. */
+    /** Stops and flushes queued utterances. */
     fun release() {
         flush()
-        runCatching { com.lexora.app.voice.zonos.ZonosNotificationEngine.releaseEngineAsync("release") }
     }
 }

@@ -48,8 +48,9 @@ import com.lexora.app.books.BookStore
 import com.lexora.app.data.LexoraPrefs
 import com.lexora.app.device.DeviceCapabilityManager
 import com.lexora.app.voice.SherpaVoice
+import com.lexora.app.voice.SmartMultilingualVoiceEngine
+import com.lexora.app.voice.SpeakPriority
 import com.lexora.app.voice.SpeechLang
-import com.lexora.app.voice.StreamingTts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -114,13 +115,7 @@ fun KnowledgeScreen(
                 else -> null
             }
             if (res != null && res.hits.isNotEmpty()) {
-                com.lexora.app.voice.SmartMultilingualVoiceEngine.speak(
-                    context = context,
-                    tts = tts,
-                    text = res.text,
-                    prefs = prefs,
-                    priority = com.lexora.app.voice.SpeakPriority.URGENT
-                )
+                SmartMultilingualVoiceEngine.speak(context, tts, res.text, prefs, SpeakPriority.URGENT)
             }
         }
     }
@@ -239,12 +234,7 @@ fun KnowledgeScreen(
         )
         Spacer(Modifier.height(10.dp))
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(androidx.compose.foundation.rememberScrollState())
-        ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
@@ -343,7 +333,7 @@ fun KnowledgeScreen(
                             .clip(RoundedCornerShape(50))
                             .background(palette.primary.copy(alpha = 0.2f))
                             .clickable {
-                                StreamingTts.speak(tts, answerText)
+                                SmartMultilingualVoiceEngine.speak(context, tts, answerText, prefs, SpeakPriority.URGENT)
                             }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {

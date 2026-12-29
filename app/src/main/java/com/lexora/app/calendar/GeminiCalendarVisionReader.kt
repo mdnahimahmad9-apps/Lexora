@@ -168,133 +168,56 @@ object GeminiCalendarVisionReader {
         }
         val base64Image = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
         val preferred = getModelId(context)
-        val (text, err) = generateJsonWithFallback(
-            context = context,
-            prompt = CALENDAR_VISION_PROMPT,
-            base64Data = base64Image,
-            mimeType = "image/jpeg"
-        )
-        if (!text.isNullOrBlank()) {
-            val parsed = parseCalendarJson(text, sourceLabel = "gemini:$preferred")
-            if (parsed != null && parsed.days.isNotEmpty()) {
-                return@withContext VisionResult.Success(parsed, preferred)
-            }
-            return@withContext VisionResult.Error(
-                "Gemini থেকে সঠিক ক্যালেন্ডার JSON পাওয়া যায়নি।",
-                "Could not parse valid calendar JSON from Gemini."
-            )
-        }
-        VisionResult.Error(
-            "Gemini থেকে সঠিক ক্যালেন্ডার তথ্য পাওয়া যায়নি (${err.orEmpty()})।",
-            "Could not extract calendar from Gemini (${err.orEmpty()})."
-        )
-    }
-
-    /**
-     * Reusable Gemini JSON call (text-only or image/multimodal) sharing the user's
-     * encrypted API key and model fallback order. Returns `(text, errorMsg)`.
-     */
-    fun generateJsonWithFallback(
-        context: Context,
-        prompt: String,
-        base64Data: String? = null,
-        mimeType: String = "image/jpeg",
-        temperature: Double = 0.0
-    ): Pair<String?, String?> = callGeminiWithFallback(
-        context = context,
-        prompt = prompt,
-        base64Data = base64Data,
-        mimeType = mimeType,
-        responseMimeType = "application/json",
-        temperature = temperature
-    )
-
-    /**
-     * Reusable Gemini plain-text call (for grounded Book Q&A) sharing the user's
-     * encrypted API key and model fallback order. Returns `(text, errorMsg)`.
-     */
-    fun generateTextWithFallback(
-        context: Context,
-        prompt: String,
-        temperature: Double = 0.1
-    ): Pair<String?, String?> = callGeminiWithFallback(
-        context = context,
-        prompt = prompt,
-        base64Data = null,
-        mimeType = "",
-        responseMimeType = "text/plain",
-        temperature = temperature
-    )
-
-    private fun callGeminiWithFallback(
-        context: Context,
-        prompt: String,
-        base64Data: String?,
-        mimeType: String,
-        responseMimeType: String,
-        temperature: Double
-    ): Pair<String?, String?> {
-        val apiKey = getApiKey(context)
-        if (apiKey.isBlank()) return null to "API key not set"
-        val preferred = getModelId(context)
         val modelsToTry = if (preferred == DEFAULT_MODEL) {
             listOf(DEFAULT_MODEL, FALLBACK_MODEL)
         } else {
             listOf(preferred, DEFAULT_MODEL, FALLBACK_MODEL).distinct()
         }
+
         var lastError = ""
         for (model in modelsToTry) {
-            val (code, body) = postGenerateContent(
-                apiKey = apiKey,
-                model = model,
-                prompt = prompt,
-                base64Data = base64Data,
-                mimeType = mimeType,
-                responseMimeType = responseMimeType,
-                temperature = temperature
-            )
+            val (code, body) = postGenerateContent(apiKey, model, base64Image)
             if (code in 200..299) {
                 val text = extractResponseText(body)
-                if (text.isNotBlank()) return text to null
-                lastError = "Empty response from $model"
+                val parsed = parseCalendarJson(text, sourceLabel = "gemini:$model")
+                if (parsed != null && parsed.days.isNotEmpty()) {
+                    return@withContext VisionResult.Success(parsed, model)
+                }
+                lastError = "Invalid JSON from $model"
                 continue
             }
             lastError = "HTTP $code from $model"
             if (code == 400 || code == 401 || code == 403) {
                 val detail = extractApiErrorMessage(body)
-                return null to "HTTP $code${if (detail.isNotBlank()) ": $detail" else ""}"
+                return@withContext VisionResult.Error(
+                    "Gemini API কী বা রিকোয়েস্টে সমস্যা ($code)${if (detail.isNotBlank()) ": $detail" else ""}",
+                    "Gemini API error ($code)${if (detail.isNotBlank()) ": $detail" else ""}"
+                )
             }
         }
-        return null to lastError
+        VisionResult.Error(
+            "Gemini থেকে সঠিক ক্যালেন্ডার তথ্য পাওয়া যায়নি ($lastError)।",
+            "Could not extract calendar from Gemini ($lastError)."
+        )
     }
 
-    private fun postGenerateContent(
-        apiKey: String,
-        model: String,
-        prompt: String,
-        base64Data: String? = null,
-        mimeType: String = "image/jpeg",
-        responseMimeType: String = "application/json",
-        temperature: Double = 0.0
-    ): Pair<Int, String> {
+    private fun postGenerateContent(apiKey: String, model: String, base64Jpeg: String): Pair<Int, String> {
         val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         val payload = JSONObject().apply {
             put("contents", JSONArray().apply {
                 put(JSONObject().apply {
                     put("parts", JSONArray().apply {
-                        put(JSONObject().put("text", prompt))
-                        if (!base64Data.isNullOrBlank()) {
-                            put(JSONObject().put("inline_data", JSONObject().apply {
-                                put("mime_type", mimeType)
-                                put("data", base64Data)
-                            }))
-                        }
+                        put(JSONObject().put("text", CALENDAR_VISION_PROMPT))
+                        put(JSONObject().put("inline_data", JSONObject().apply {
+                            put("mime_type", "image/jpeg")
+                            put("data", base64Jpeg)
+                        }))
                     })
                 })
             })
             put("generationConfig", JSONObject().apply {
-                put("temperature", temperature)
-                put("responseMimeType", responseMimeType)
+                put("temperature", 0.0)
+                put("responseMimeType", "application/json")
             })
         }.toString()
 

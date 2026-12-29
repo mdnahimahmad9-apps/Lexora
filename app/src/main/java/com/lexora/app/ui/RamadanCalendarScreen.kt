@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,26 +26,28 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,19 +74,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lexora.app.calendar.CalendarOcrUtils
 import com.lexora.app.calendar.GeminiCalendarVisionReader
+import com.lexora.app.calendar.GeminiRamadanVisionReader
 import com.lexora.app.calendar.IslamicReminderEngine
 import com.lexora.app.calendar.IslamicReminderScheduler
 import com.lexora.app.calendar.RamadanCalendarEngine
 import com.lexora.app.calendar.RamadanDay
 import com.lexora.app.calendar.RamadanNextEvent
 import com.lexora.app.calendar.RamadanOcrReport
+import com.lexora.app.calendar.RamadanQuestionAnswerer
 import com.lexora.app.calendar.RamadanTodayInfo
 import com.lexora.app.data.LexoraPrefs
 import com.lexora.app.service.IslamicVoiceService
 import com.lexora.app.voice.ClosedDomainVoiceRouter
 import com.lexora.app.voice.SmartMultilingualVoiceEngine
 import com.lexora.app.voice.SpeakPriority
-import com.lexora.app.voice.TtsLanguageRouter
 import com.lexora.app.voice.VoiceSlot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -103,8 +104,8 @@ fun RamadanCalendarScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
 
     var refreshKey by remember { mutableIntStateOf(0) }
     var tick by remember { mutableIntStateOf(0) }
@@ -116,20 +117,6 @@ fun RamadanCalendarScreen(
     var photoThumb by remember { mutableStateOf<ImageBitmap?>(null) }
     var ocrReport by remember { mutableStateOf<RamadanOcrReport?>(null) }
     var dayCount by remember { mutableIntStateOf(RamadanCalendarEngine.getCount(context)) }
-    var scanning by remember { mutableStateOf(false) }
-
-    // Draft Verify & Edit state (matches main Calendar workflow)
-    var pendingDraft by remember { mutableStateOf<List<RamadanDay>?>(null) }
-    var pendingSource by remember { mutableStateOf("ocr") }
-    var showPasteJsonDialog by remember { mutableStateOf(false) }
-    var pasteJsonText by remember { mutableStateOf("") }
-    var showGeminiKeyDialog by remember { mutableStateOf(false) }
-    var geminiKeyInput by remember { mutableStateOf(GeminiCalendarVisionReader.getApiKey(context)) }
-    var hasGeminiKey by remember(refreshKey) { mutableStateOf(GeminiCalendarVisionReader.hasApiKey(context)) }
-
-    // Natural Q&A state
-    var questionText by remember { mutableStateOf("") }
-    var answerText by remember { mutableStateOf<String?>(null) }
 
     var islamicMaster by remember { mutableStateOf(prefs.islamicRemindersEnabled) }
     var sehriDua by remember { mutableStateOf(prefs.ramadanSehriDuaEnabled) }
@@ -142,7 +129,13 @@ fun RamadanCalendarScreen(
     var namazAt by remember { mutableStateOf(prefs.namazAtTimeEnabled) }
     var namazAfter by remember { mutableStateOf(prefs.namazAfterEnabled) }
     val nextIslamic = remember(refreshKey, tick) { IslamicReminderEngine.nextEvent(context) }
-    val usingZonos = remember(refreshKey) { TtsLanguageRouter.useZonosVoice(context, prefs) }
+
+    var qaInput by remember { mutableStateOf("") }
+    var qaAnswer by remember { mutableStateOf("") }
+    var showPasteJsonDialog by remember { mutableStateOf(false) }
+    var pasteJsonText by remember { mutableStateOf("") }
+    var editingDay by remember { mutableStateOf<RamadanDay?>(null) }
+    val hasGeminiKey = remember(refreshKey) { GeminiCalendarVisionReader.hasApiKey(context) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -159,37 +152,26 @@ fun RamadanCalendarScreen(
     }
 
     val onImportDone: (RamadanOcrReport) -> Unit = { report ->
-        scanning = false
         ocrReport = report
         summary = RamadanCalendarEngine.getLastSummary(context)
-        if (report.draftDays.isNotEmpty()) {
-            pendingDraft = report.draftDays
-            pendingSource = report.sourceLabel
-        } else {
-            Toast.makeText(
-                context,
-                tr(isBn, "সেহরি/ইফতার সময় পড়া যায়নি। পরিষ্কার ছবি বা Gemini JSON দিন।", "Could not read Sehri/Iftar times. Try a clearer image or Gemini JSON."),
-                Toast.LENGTH_LONG
-            ).show()
-        }
+        dayCount = RamadanCalendarEngine.getCount(context)
         refreshKey++
     }
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
+        if (bmp != null) {
+            Toast.makeText(context, tr(isBn, "রমজান ক্যালেন্ডার পড়া হচ্ছে...", "Reading Ramadan calendar..."), Toast.LENGTH_SHORT).show()
+            RamadanCalendarEngine.saveAndScanRamadanPhoto(context, bmp, onImportDone)
+        }
+    }
+
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            scanning = true
-            Toast.makeText(
-                context,
-                if (hasGeminiKey) tr(isBn, "Gemini Vision দিয়ে পড়া হচ্ছে...", "Reading with Gemini Vision...")
-                else tr(isBn, "রমজান ক্যালেন্ডার পড়া হচ্ছে...", "Reading Ramadan calendar..."),
-                Toast.LENGTH_SHORT
-            ).show()
             scope.launch {
                 val bmp = withContext(Dispatchers.IO) { CalendarOcrUtils.decodeSampled(context, uri) }
                 if (bmp != null) {
-                    RamadanCalendarEngine.saveAndScanRamadanPhoto(context, bmp, autoSave = false, onComplete = onImportDone)
+                    RamadanCalendarEngine.saveAndScanRamadanPhoto(context, bmp, onImportDone)
                 } else {
-                    scanning = false
                     Toast.makeText(context, tr(isBn, "ছবি খোলা যায়নি", "Could not open image"), Toast.LENGTH_SHORT).show()
                 }
             }
@@ -203,37 +185,33 @@ fun RamadanCalendarScreen(
             when {
                 mime.startsWith("image/") || name.endsWith(".jpg") || name.endsWith(".jpeg") ||
                     name.endsWith(".png") || name.endsWith(".webp") -> {
-                    scanning = true
                     scope.launch {
                         val bmp = withContext(Dispatchers.IO) { CalendarOcrUtils.decodeSampled(context, picked) }
                         if (bmp != null) {
-                            RamadanCalendarEngine.saveAndScanRamadanPhoto(context, bmp, autoSave = false, onComplete = onImportDone)
+                            RamadanCalendarEngine.saveAndScanRamadanPhoto(context, bmp, onImportDone)
                         } else {
-                            scanning = false
                             Toast.makeText(context, tr(isBn, "ছবি খোলা যায়নি", "Could not open image"), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
                 mime == "application/pdf" || name.endsWith(".pdf") -> {
-                    scanning = true
                     Toast.makeText(context, tr(isBn, "PDF পড়া হচ্ছে...", "Reading PDF..."), Toast.LENGTH_SHORT).show()
-                    RamadanCalendarEngine.importRamadanPdf(context, picked, autoSave = false, onComplete = onImportDone)
+                    RamadanCalendarEngine.importRamadanPdf(context, picked, onImportDone)
                 }
                 else -> {
                     val raw = runCatching {
                         context.contentResolver.openInputStream(picked)?.bufferedReader()?.readText().orEmpty()
                     }.getOrDefault("")
-                    val parsed = RamadanCalendarEngine.parseRamadanText(raw)
-                    if (parsed.isNotEmpty()) {
-                        pendingDraft = parsed
-                        pendingSource = "file"
-                    } else {
-                        Toast.makeText(
-                            context,
-                            tr(isBn, "ফাইলে সেহরি/ইফতার পাওয়া যায়নি (ছবি/PDF/CSV/JSON দিন)", "No sehri/iftar found in file (use image/PDF/CSV/JSON)"),
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
+                    val count = RamadanCalendarEngine.importRamadanFile(context, raw)
+                    dayCount = RamadanCalendarEngine.getCount(context)
+                    summary = RamadanCalendarEngine.getLastSummary(context)
+                    refreshKey++
+                    Toast.makeText(
+                        context,
+                        if (count > 0) tr(isBn, "$count দিনের রমজান ক্যালেন্ডার ইমপোর্ট হয়েছে!", "Imported $count Ramadan days!")
+                        else tr(isBn, "ফাইলে সেহরি/ইফতার পাওয়া যায়নি (ছবি/PDF/CSV/JSON দিন)", "No sehri/iftar found in file (use image/PDF/CSV/JSON)"),
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
         }
@@ -248,8 +226,8 @@ fun RamadanCalendarScreen(
                 if (existing.isNotEmpty()) {
                     existing.forEach { lines.appendLine("${it.isoDate},${it.sehri},${it.iftar}") }
                 } else {
-                    lines.appendLine("2027-02-08,05:18,17:50")
-                    lines.appendLine("2027-02-09,05:17,17:51")
+                    lines.appendLine("2027-02-18,05:12,17:45")
+                    lines.appendLine("2027-02-19,05:11,17:46")
                 }
                 context.contentResolver.openOutputStream(outUri)?.use { os -> os.write(lines.toString().toByteArray()) }
                 Toast.makeText(context, tr(isBn, "রমজান CSV নমুনা সেভ হয়েছে", "Ramadan CSV sample saved"), Toast.LENGTH_SHORT).show()
@@ -257,187 +235,10 @@ fun RamadanCalendarScreen(
         }
     }
 
-    // Verify & Edit dialog before saving imported Ramadan rows
-    val draft = pendingDraft
-    if (draft != null) {
-        var editableDraft by remember(draft) { mutableStateOf(draft) }
-        AlertDialog(
-            onDismissRequest = { pendingDraft = null },
-            title = {
-                Text(
-                    tr(
-                        isBn,
-                        "যাচাই ও সেভ (${RamadanCalendarEngine.bnNum(editableDraft.size)} দিন)",
-                        "Verify & Save (${editableDraft.size} days)"
-                    ),
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 380.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        tr(
-                            isBn,
-                            "উৎস: ${if (pendingSource == "gemini") "Gemini Vision" else "OCR / ফাইল"} • সেভ করার আগে তারিখ, সেহরি ও ইফতার মিলিয়ে নিন (২৪-ঘণ্টা HH:mm)।",
-                            "Source: ${if (pendingSource == "gemini") "Gemini Vision" else "OCR / File"} • Verify date, Sehri & Iftar (24h HH:mm) before saving."
-                        ),
-                        fontSize = 11.sp
-                    )
-                    editableDraft.forEachIndexed { idx, row ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, palette.glassBorder, RoundedCornerShape(10.dp))
-                                .padding(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                tr(
-                                    isBn,
-                                    "রমজান ${RamadanCalendarEngine.bnNum(if (row.ramadanDay > 0) row.ramadanDay else idx + 1)} • ${row.isoDate}",
-                                    "Ramadan ${if (row.ramadanDay > 0) row.ramadanDay else idx + 1} • ${row.isoDate}"
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedTextField(
-                                    value = row.sehri,
-                                    onValueChange = { v ->
-                                        editableDraft = editableDraft.toMutableList().also { it[idx] = row.copy(sehri = v) }
-                                    },
-                                    label = { Text(tr(isBn, "সেহরি", "Sehri"), fontSize = 10.sp) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                OutlinedTextField(
-                                    value = row.iftar,
-                                    onValueChange = { v ->
-                                        editableDraft = editableDraft.toMutableList().also { it[idx] = row.copy(iftar = v) }
-                                    },
-                                    label = { Text(tr(isBn, "ইফতার", "Iftar"), fontSize = 10.sp) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val saved = RamadanCalendarEngine.saveDays(context, editableDraft, replaceExisting = true)
-                    dayCount = saved
-                    summary = RamadanCalendarEngine.getLastSummary(context)
-                    pendingDraft = null
-                    refreshKey++
-                    Toast.makeText(
-                        context,
-                        tr(isBn, "$saved দিনের রমজান সময়সূচি সেভ ও রিমাইন্ডার সেট হয়েছে!", "Saved $saved Ramadan days & scheduled reminders!"),
-                        Toast.LENGTH_LONG
-                    ).show()
-                }) {
-                    Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(tr(isBn, "সেভ করুন", "Save"))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDraft = null }) { Text(tr(isBn, "বাতিল", "Cancel")) }
-            }
-        )
-    }
-
-    if (showPasteJsonDialog) {
-        AlertDialog(
-            onDismissRequest = { showPasteJsonDialog = false },
-            title = { Text(tr(isBn, "Gemini JSON পেস্ট করুন", "Paste Gemini JSON")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        tr(
-                            isBn,
-                            "Gemini অ্যাপে রমজান সময়সূচির ছবি + কপি করা প্রম্পট দিয়ে পাওয়া JSON এখানে পেস্ট করুন।",
-                            "Paste the JSON returned by the Gemini app for your Ramadan timetable photo."
-                        ),
-                        fontSize = 11.sp
-                    )
-                    OutlinedTextField(
-                        value = pasteJsonText,
-                        onValueChange = { pasteJsonText = it },
-                        placeholder = { Text("{\"days\":[{\"day\":1,\"date\":\"2027-02-08\",\"sehri\":\"05:18\",\"iftar\":\"17:50\"}]}", fontSize = 11.sp) },
-                        modifier = Modifier.fillMaxWidth().height(180.dp)
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val parsed = RamadanCalendarEngine.parseRamadanJson(pasteJsonText, sourceLabel = "gemini")
-                        .ifEmpty { RamadanCalendarEngine.parseRamadanText(pasteJsonText) }
-                    if (parsed.isNotEmpty()) {
-                        pendingDraft = parsed
-                        pendingSource = "gemini"
-                        showPasteJsonDialog = false
-                        pasteJsonText = ""
-                    } else {
-                        Toast.makeText(context, tr(isBn, "সঠিক JSON বা সময়সূচি পাওয়া যায়নি", "No valid JSON or schedule found"), Toast.LENGTH_LONG).show()
-                    }
-                }) { Text(tr(isBn, "যাচাই করুন", "Review")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPasteJsonDialog = false }) { Text(tr(isBn, "বাতিল", "Cancel")) }
-            }
-        )
-    }
-
-    if (showGeminiKeyDialog) {
-        AlertDialog(
-            onDismissRequest = { showGeminiKeyDialog = false },
-            title = { Text(tr(isBn, "Gemini API Key (শেয়ার্ড)", "Gemini API Key (Shared)")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        tr(
-                            isBn,
-                            "ক্যালেন্ডার, রামাদান ও বই—সব জায়গায় এই একই এনক্রিপ্টেড API Key ব্যবহার হয়।",
-                            "This same encrypted API key is shared across Calendar, Ramadan, and Books."
-                        ),
-                        fontSize = 11.sp
-                    )
-                    OutlinedTextField(
-                        value = geminiKeyInput,
-                        onValueChange = { geminiKeyInput = it },
-                        singleLine = true,
-                        placeholder = { Text("AIza...") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    GeminiCalendarVisionReader.saveApiKey(context, geminiKeyInput)
-                    hasGeminiKey = GeminiCalendarVisionReader.hasApiKey(context)
-                    showGeminiKeyDialog = false
-                    refreshKey++
-                }) { Text(tr(isBn, "সেভ", "Save")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showGeminiKeyDialog = false }) { Text(tr(isBn, "বন্ধ", "Close")) }
-            }
-        )
-    }
-
     Column(modifier = Modifier.fillMaxSize()) {
         OsSubPageHeader(
             title = tr(isBn, "রামাদান ক্যালেন্ডার", "Ramadan Calendar"),
-            subtitle = tr(isBn, "সেহরি ও ইফতার • Gemini Vision/OCR • ভয়েস Q&A", "Sehri & Iftar • Gemini Vision/OCR • Voice Q&A"),
+            subtitle = tr(isBn, "সেহরি ও ইফতার • ছবি/PDF/ফাইল ইমপোর্ট • অফলাইন ভয়েস", "Sehri & Iftar • Photo/PDF/File Import • Offline Voice"),
             palette = palette,
             onBack = onBack
         )
@@ -513,7 +314,11 @@ fun RamadanCalendarScreen(
                         Spacer(Modifier.height(10.dp))
                         val hrs = ev.minutesLeft / 60
                         val mins = (ev.minutesLeft % 60).toInt()
-                        val whenTxt = if (ev.isToday) tr(isBn, "আজ", "Today") else tr(isBn, "পরের দিন", "Next day")
+                        val whenTxt = if (ev.isToday) {
+                            tr(isBn, "আজ", "Today")
+                        } else {
+                            tr(isBn, "পরের দিন", "Next day")
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -538,8 +343,8 @@ fun RamadanCalendarScreen(
                         Text(
                             tr(
                                 isBn,
-                                "রমজান ক্যালেন্ডারের ছবি, PDF বা ফাইল দিন—অথবা Gemini JSON পেস্ট করুন। সেভ করার আগে যাচাই করতে পারবেন।",
-                                "Import your Ramadan calendar photo, PDF, file, or paste Gemini JSON. You can verify every row before saving."
+                                "রমজান ক্যালেন্ডারের ছবি, PDF বা ফাইল দিন। সেহরি ও ইফতারের সময় সেভ হবে এবং ভয়েসে জিজ্ঞেস করলেও সঠিক উত্তর দেবে। example: “রমজান ক্যালেন্ডার বল”, “আজ ইফতার কখন”, “আজ সেহরি কখন”।",
+                                "Add your Ramadan calendar photo, PDF or file. Sehri and iftar times will be saved and answered by voice. Try: \"Ramadan calendar\", \"today iftar time\", \"today sehri time\"."
                             ),
                             color = palette.textSecondary, fontSize = 11.sp
                         )
@@ -553,60 +358,6 @@ fun RamadanCalendarScreen(
                 }
             }
 
-            // Ask Ramadan & Prayer Q&A (matches main Calendar Q&A)
-            item {
-                OsBentoCard(palette = palette) {
-                    Text(
-                        tr(isBn, "রামাদান ও নামাজকে যা খুশি জিজ্ঞেস করুন", "Ask Ramadan & Prayer Anything"),
-                        color = palette.textPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                    Text(
-                        tr(
-                            isBn,
-                            "যেমন: \"আগামীকাল ইফতার কখন?\", \"১৫ রমজান সেহরি কখন?\", \"শবে কদরের রাত কবে?\", \"ফজরের সময়?\"",
-                            "e.g. \"Tomorrow iftar?\", \"15 Ramadan sehri?\", \"Laylatul Qadr nights?\", \"Fajr time?\""
-                        ),
-                        color = palette.textSecondary,
-                        fontSize = 10.sp
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = questionText,
-                            onValueChange = { questionText = it },
-                            placeholder = { Text(tr(isBn, "প্রশ্ন লিখুন...", "Type a question..."), fontSize = 12.sp) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(palette.primary)
-                                .clickable {
-                                    val ans = RamadanCalendarEngine.answerQuestion(context, questionText, defaultIsBn = isBn)
-                                    answerText = ans
-                                    SmartMultilingualVoiceEngine.speak(context, tts, ans, prefs, SpeakPriority.URGENT)
-                                }
-                                .padding(horizontal = 14.dp, vertical = 12.dp)
-                        ) {
-                            Text(tr(isBn, "জানুন", "Ask"), color = palette.bgDeep, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                    }
-                    if (!answerText.isNullOrBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            answerText.orEmpty(),
-                            color = palette.textPrimary,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp
-                        )
-                    }
-                }
-            }
-
             item {
                 OsSectionHeader(
                     tr(isBn, "অটোমেটিক ইসলামিক ভয়েস রিমাইন্ডার", "Automatic Islamic Voice Reminders"),
@@ -615,11 +366,7 @@ fun RamadanCalendarScreen(
                 )
                 OsBentoCard(palette = palette) {
                     Text(
-                        tr(
-                            isBn,
-                            "অ্যাপ বা স্ক্রিন বন্ধ থাকলেও সময় হলে নিজে থেকেই বলবে। ভয়েস ইঞ্জিন: ${if (usingZonos) "ZONOS3-Mini (অফলাইন)" else "অ্যাপের মূল System TTS ভয়েস"}।",
-                            "Speaks automatically even with the screen off. Voice engine: ${if (usingZonos) "ZONOS3-Mini (Offline)" else "Unified System TTS"}."
-                        ),
+                        tr(isBn, "অ্যাপ বন্ধ থাকলেও, স্ক্রিন বন্ধ থাকলেও সময় হলে নিজে থেকেই ভয়েসে বলবে। যেকোনো সময় ভয়েসে জিজ্ঞেস করলেও উত্তর দেবে, ইনশাআল্লাহ।", "Speaks automatically even when the app is closed or the screen is off. Voice questions work anytime too, in sha Allah."),
                         color = palette.textSecondary, fontSize = 11.sp
                     )
                     OsToggleRow(
@@ -679,11 +426,10 @@ fun RamadanCalendarScreen(
                         namazAfter, palette
                     ) { v -> namazAfter = v; prefs.namazAfterEnabled = v; refreshKey++ }
 
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         nextIslamic?.let { ev ->
-                            tr(
-                                isBn,
+                            tr(isBn,
                                 "পরবর্তী রিমাইন্ডার: ${tr(isBn, ev.titleBn, ev.titleEn)} • ${ev.triggerAt.dayOfMonth}/${ev.triggerAt.monthValue} • ${String.format("%02d:%02d", ev.triggerAt.hour, ev.triggerAt.minute)}",
                                 "Next reminder: ${ev.titleEn} • ${ev.triggerAt.dayOfMonth}/${ev.triggerAt.monthValue} • ${String.format("%02d:%02d", ev.triggerAt.hour, ev.triggerAt.minute)}"
                             )
@@ -708,91 +454,116 @@ fun RamadanCalendarScreen(
 
             item {
                 OsSectionHeader(
-                    tr(isBn, "রমজান ক্যালেন্ডার ছবি ও ফাইল (AES-256)", "Ramadan Photo & File Vault"),
+                    tr(isBn, "রমজান প্রশ্নোত্তর (১০০% অফলাইন)", "Ask Ramadan (100% Offline)"),
                     palette,
-                    badgeText = if (hasGeminiKey) "Gemini ON" else "OCR"
+                    badgeText = tr(isBn, "Q&A", "Q&A")
                 )
                 OsBentoCard(palette = palette) {
-                    if (scanning) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = palette.primary)
-                            Text(
-                                tr(isBn, "রমজান সময়সূচি পড়া হচ্ছে...", "Scanning Ramadan timetable..."),
-                                color = palette.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                    val quickPrompts = if (isBn) {
+                        listOf("আজ ইফতার কখন?", "আজ সেহরি কখন?", "ইফতার আর কতক্ষণ বাকি?", "কাল সেহরি কখন?", "প্রথম রোজা কবে?")
+                    } else {
+                        listOf("Today iftar time?", "Today sehri time?", "How long until iftar?", "Tomorrow sehri?", "When does Ramadan start?")
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        quickPrompts.forEach { chip ->
+                            SuggestionChip(
+                                onClick = {
+                                    qaInput = chip
+                                    val reply = RamadanQuestionAnswerer.answer(context, chip, isBn)
+                                    qaAnswer = reply
+                                    SmartMultilingualVoiceEngine.speak(context, tts, reply, prefs, SpeakPriority.URGENT)
+                                },
+                                label = { Text(chip, fontSize = 11.sp) }
                             )
                         }
                     }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            },
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Rounded.PhotoLibrary, null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(tr(isBn, "ছবি স্ক্যান", "Scan Photo"), fontSize = 11.sp)
-                        }
-                        OutlinedButton(
-                            onClick = { importLauncher.launch(arrayOf("*/*")) },
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Rounded.Upload, null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(tr(isBn, "PDF/ফাইল", "PDF/File"), fontSize = 11.sp)
-                        }
-                        OutlinedButton(
-                            onClick = { showPasteJsonDialog = true },
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(tr(isBn, "JSON পেস্ট", "Paste JSON"), fontSize = 11.sp)
-                        }
-                    }
-
                     Spacer(Modifier.height(6.dp))
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TextButton(onClick = {
-                            clipboard.setText(AnnotatedString(RamadanCalendarEngine.RAMADAN_VISION_PROMPT))
-                            Toast.makeText(context, tr(isBn, "Gemini প্রম্পট কপি হয়েছে", "Gemini prompt copied"), Toast.LENGTH_SHORT).show()
-                        }) {
-                            Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(tr(isBn, "প্রম্পট কপি", "Copy Prompt"), fontSize = 11.sp)
+                        OutlinedTextField(
+                            value = qaInput,
+                            onValueChange = { qaInput = it },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            placeholder = {
+                                Text(
+                                    tr(isBn, "যেমন: ১০ রমজান ইফতার কখন?", "e.g., 10th Ramadan iftar time?"),
+                                    fontSize = 12.sp
+                                )
+                            }
+                        )
+                        Button(
+                            onClick = {
+                                val q = qaInput.trim()
+                                if (q.isNotEmpty()) {
+                                    val reply = RamadanQuestionAnswerer.answer(context, q, isBn)
+                                    qaAnswer = reply
+                                    SmartMultilingualVoiceEngine.speak(context, tts, reply, prefs, SpeakPriority.URGENT)
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.bgDeep),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.Send, null, modifier = Modifier.size(16.dp))
                         }
-                        TextButton(onClick = {
-                            geminiKeyInput = GeminiCalendarVisionReader.getApiKey(context)
-                            showGeminiKeyDialog = true
-                        }) {
-                            Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(14.dp))
+                    }
+                    if (qaAnswer.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.emerald.copy(alpha = 0.12f))
+                                .border(1.dp, palette.emerald.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                .padding(10.dp)
+                        ) {
+                            Text(qaAnswer, color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+
+            item {
+                OsSectionHeader(
+                    tr(isBn, "রমজান ক্যালেন্ডার ছবি ও ফাইল (AES-256)", "Ramadan Photo & File Vault"),
+                    palette,
+                    badgeText = if (hasGeminiKey) "Gemini Vision ON" else "PRISM"
+                )
+                OsBentoCard(palette = palette) {
+                    if (hasGeminiKey) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, null, tint = palette.emerald, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                if (hasGeminiKey) tr(isBn, "Gemini কী ✓", "Gemini Key ✓")
-                                else tr(isBn, "Gemini কী দিন", "Set Gemini Key"),
-                                fontSize = 11.sp
+                                tr(isBn, "Gemini Vision AI সক্রিয় — ছবি/PDF থেকে নির্ভুল সময়সূচি পড়বে", "Gemini Vision AI active — reads schedules accurately from photo/PDF"),
+                                color = palette.emerald, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
                             )
                         }
-                        TextButton(onClick = { exportSampleLauncher.launch("Ramadan_Calendar.csv") }) {
-                            Icon(Icons.Rounded.Download, null, modifier = Modifier.size(14.dp))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { cameraLauncher.launch(null) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                            Icon(Icons.Rounded.CameraAlt, null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(tr(isBn, "CSV নমুনা", "Sample CSV"), fontSize = 11.sp)
+                            Text(tr(isBn, "ছবি তুলুন", "Camera"), fontSize = 11.sp)
+                        }
+                        OutlinedButton(onClick = { galleryLauncher.launch("image/*") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                            Icon(Icons.Rounded.PhotoLibrary, null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(tr(isBn, "গ্যালারি", "Gallery"), fontSize = 11.sp)
                         }
                     }
 
                     if (photoThumb != null) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(10.dp))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -827,20 +598,54 @@ fun RamadanCalendarScreen(
                     ocrReport?.let { rep ->
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            tr(isBn, "পড়া হয়েছে: ${RamadanCalendarEngine.bnNum(rep.daysFound)} দিনের সেহরি ও ইফতার (${rep.sourceLabel})", "Read: ${rep.daysFound} days (${rep.sourceLabel})"),
+                            tr(isBn, "পড়া হয়েছে: ${RamadanCalendarEngine.bnNum(rep.daysFound)} দিনের সেহরি ও ইফতার", "Read: ${rep.daysFound} days of sehri & iftar"),
                             color = if (rep.daysFound > 0) palette.emerald else palette.secondary,
                             fontSize = 11.sp, fontWeight = FontWeight.SemiBold
                         )
                     }
 
+                    HorizontalDivider(color = palette.glassBorder, modifier = Modifier.padding(vertical = 8.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { importLauncher.launch(arrayOf("image/*", "application/pdf", "text/*", "application/json", "*/*")) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                            Icon(Icons.Rounded.Upload, null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(tr(isBn, "ছবি/PDF/ফাইল", "Image/PDF/File"), fontSize = 11.sp)
+                        }
+                        OutlinedButton(onClick = { exportSampleLauncher.launch("Ramadan_Calendar.csv") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                            Icon(Icons.Rounded.Download, null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(tr(isBn, "CSV নমুনা", "Sample CSV"), fontSize = 11.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(GeminiRamadanVisionReader.geminiPromptForRamadan()))
+                                Toast.makeText(context, tr(isBn, "Gemini প্রম্পট কপি হয়েছে", "Gemini prompt copied"), Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(tr(isBn, "প্রম্পট কপি", "Copy Prompt"), fontSize = 11.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { showPasteJsonDialog = true },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.DataObject, null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(tr(isBn, "JSON পেস্ট", "Paste JSON"), fontSize = 11.sp)
+                        }
+                    }
                     if (dayCount > 0) {
                         Spacer(Modifier.height(4.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(tr(isBn, "সেভ করা রমজান দিন: ${RamadanCalendarEngine.bnNum(dayCount)} দিন", "Saved Ramadan days: $dayCount"), color = palette.emerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = {
-                                pendingDraft = days
-                                pendingSource = "edit"
-                            }) { Text(tr(isBn, "এডিট", "Edit"), color = palette.primary, fontSize = 11.sp) }
                             TextButton(onClick = {
                                 RamadanCalendarEngine.clearAll(context)
                                 dayCount = 0
@@ -856,7 +661,11 @@ fun RamadanCalendarScreen(
 
             if (days.isNotEmpty()) {
                 item {
-                    OsSectionHeader(tr(isBn, "পূর্ণ রমজান সময়সূচি", "Full Ramadan Schedule"), palette, badgeText = "${days.size}")
+                    OsSectionHeader(
+                        tr(isBn, "পূর্ণ রমজান সময়সূচি (ট্যাপ করে এডিট)", "Full Ramadan Schedule (Tap to Edit)"),
+                        palette,
+                        badgeText = "${days.size}"
+                    )
                 }
                 items(days, key = { it.isoDate }) { d ->
                     val isToday = d.isoDate == java.time.LocalDate.now().toString()
@@ -866,6 +675,7 @@ fun RamadanCalendarScreen(
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (isToday) palette.emerald.copy(alpha = 0.14f) else palette.glassSurface)
                             .border(1.dp, if (isToday) palette.emerald.copy(alpha = 0.55f) else palette.glassBorder, RoundedCornerShape(14.dp))
+                            .clickable { editingDay = d }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -881,10 +691,95 @@ fun RamadanCalendarScreen(
                                 color = palette.textSecondary, fontSize = 11.sp, style = TabularTextStyle
                             )
                         }
+                        Icon(Icons.Rounded.Edit, null, tint = palette.textSecondary, modifier = Modifier.size(15.dp))
                     }
                 }
             }
         }
+    }
+
+    if (showPasteJsonDialog) {
+        AlertDialog(
+            onDismissRequest = { showPasteJsonDialog = false },
+            title = { Text(tr(isBn, "রমজান JSON পেস্ট করুন", "Paste Ramadan JSON")) },
+            text = {
+                OutlinedTextField(
+                    value = pasteJsonText,
+                    onValueChange = { pasteJsonText = it },
+                    modifier = Modifier.fillMaxWidth().height(160.dp),
+                    placeholder = { Text("{\"days\": [{\"day\": 1, \"date\": \"2026-02-19\", \"sehri\": \"05:12\", \"iftar\": \"17:58\"}]}") }
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val saved = RamadanCalendarEngine.importRamadanJson(context, pasteJsonText)
+                    if (saved > 0) {
+                        dayCount = RamadanCalendarEngine.getCount(context)
+                        summary = RamadanCalendarEngine.getLastSummary(context)
+                        refreshKey++
+                        pasteJsonText = ""
+                        showPasteJsonDialog = false
+                        Toast.makeText(context, tr(isBn, "$saved দিনের সময়সূচি সেভ হয়েছে!", "Saved $saved Ramadan days!"), Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, tr(isBn, "সঠিক JSON পাওয়া যায়নি", "Invalid Ramadan JSON"), Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text(tr(isBn, "সেভ করুন", "Save")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPasteJsonDialog = false }) { Text(tr(isBn, "বাতিল", "Cancel")) }
+            }
+        )
+    }
+
+    editingDay?.let { target ->
+        var sehriEdit by remember(target) { mutableStateOf(target.sehri) }
+        var iftarEdit by remember(target) { mutableStateOf(target.iftar) }
+        var dayNumEdit by remember(target) { mutableStateOf(target.ramadanDay.toString()) }
+        AlertDialog(
+            onDismissRequest = { editingDay = null },
+            title = { Text(tr(isBn, "দিন এডিট (${target.isoDate})", "Edit Day (${target.isoDate})")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = dayNumEdit,
+                        onValueChange = { dayNumEdit = it },
+                        label = { Text(tr(isBn, "রমজান দিন (১-৩০)", "Ramadan Day (1-30)")) },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = sehriEdit,
+                        onValueChange = { sehriEdit = it },
+                        label = { Text(tr(isBn, "সেহরি (HH:mm)", "Sehri (HH:mm)")) },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = iftarEdit,
+                        onValueChange = { iftarEdit = it },
+                        label = { Text(tr(isBn, "ইফতার (HH:mm, 24h)", "Iftar (HH:mm, 24h)")) },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val sNorm = RamadanCalendarEngine.normalizeTimeOrEmpty(sehriEdit)
+                    val fNorm = RamadanCalendarEngine.normalizeTimeOrEmpty(iftarEdit)
+                    val dNum = dayNumEdit.toIntOrNull()?.coerceIn(1, 30) ?: target.ramadanDay
+                    if (sNorm.isNotBlank() || fNorm.isNotBlank()) {
+                        RamadanCalendarEngine.saveOrUpdateDay(
+                            context,
+                            target.copy(ramadanDay = dNum, sehri = sNorm, iftar = fNorm)
+                        )
+                        dayCount = RamadanCalendarEngine.getCount(context)
+                        refreshKey++
+                        editingDay = null
+                    }
+                }) { Text(tr(isBn, "সেভ", "Save")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingDay = null }) { Text(tr(isBn, "বাতিল", "Cancel")) }
+            }
+        )
     }
 }
 
