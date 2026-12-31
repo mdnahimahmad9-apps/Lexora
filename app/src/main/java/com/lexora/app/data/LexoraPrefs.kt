@@ -87,12 +87,14 @@ data class FinanceTx(
     val rawTitle: String
 )
 
+@androidx.compose.runtime.Immutable
 data class OtpEntry(
     val time: Long,
     val code: String,
     val sender: String
 )
 
+@androidx.compose.runtime.Immutable
 data class SpokenReminder(
     val id: String = UUID.randomUUID().toString(),
     val label: String,
@@ -101,6 +103,7 @@ data class SpokenReminder(
     val enabled: Boolean = true
 )
 
+@androidx.compose.runtime.Immutable
 data class MeetingLinkEntry(
     val time: Long,
     val app: String,
