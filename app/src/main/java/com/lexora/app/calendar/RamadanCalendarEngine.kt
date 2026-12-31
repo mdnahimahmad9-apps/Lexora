@@ -711,7 +711,9 @@ object RamadanCalendarEngine {
 
     // ---------- Helpers ----------
 
-    fun isIsoDate(s: String): Boolean = s.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))
+    private val isoDateRegex = Regex("\\d{4}-\\d{2}-\\d{2}")
+
+    fun isIsoDate(s: String): Boolean = isoDateRegex.matches(s)
 
     fun normalizeIndicDigits(input: String): String {
         val sb = StringBuilder(input.length)

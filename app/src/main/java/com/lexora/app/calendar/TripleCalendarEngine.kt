@@ -503,6 +503,8 @@ object TripleCalendarEngine {
         return map
     }
 
+    private val isoDateRegex = Regex("\\d{4}-\\d{2}-\\d{2}")
+
     fun importCalendarFile(context: Context, rawText: String): Int {
         val trimmed = rawText.trim()
         if (trimmed.isEmpty()) return 0
@@ -515,7 +517,7 @@ object TripleCalendarEngine {
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
                     val iso = o.optString("date").trim()
-                    if (iso.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+                    if (isoDateRegex.matches(iso)) {
                         parsed[iso] = CustomDateOverride(
                             isoDate = iso,
                             engDaysInMonth = o.optInt("engDays", -1).takeIf { it in 28..31 },
@@ -534,7 +536,7 @@ object TripleCalendarEngine {
         } else {
             trimmed.lines().forEach { line ->
                 val cols = line.split(",").map { it.trim().trim('"') }
-                if (cols.isNotEmpty() && cols[0].matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+                if (cols.isNotEmpty() && isoDateRegex.matches(cols[0])) {
                     parsed[cols[0]] = CustomDateOverride(
                         isoDate = cols[0],
                         engDaysInMonth = cols.getOrNull(1)?.toIntOrNull()?.takeIf { it in 28..31 },
