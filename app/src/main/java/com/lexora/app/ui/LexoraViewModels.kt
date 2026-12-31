@@ -28,8 +28,10 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.Immutable
 import java.util.Calendar
 
+@Immutable
 data class FinanceDashboardState(
     val transactions: List<FinanceTx> = emptyList(),
     val todayIn: Double = 0.0,

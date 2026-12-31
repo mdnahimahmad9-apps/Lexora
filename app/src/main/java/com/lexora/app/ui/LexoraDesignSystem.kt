@@ -90,11 +90,13 @@ import com.lexora.app.data.LuxuryTheme
 import com.lexora.app.engine.LexoraStateHub
 import com.lexora.app.engine.EngineState
 import com.lexora.app.engine.EqPreset
+import androidx.compose.runtime.Immutable
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
+@Immutable
 data class LexoraPalette(
     val bgDeep: Color,
     val glassSurface: Color,
