@@ -1,11 +1,13 @@
 package com.lexora.app.engine
 
+import androidx.compose.runtime.Immutable
 import com.lexora.app.data.OtpEntry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+@Immutable
 data class LexoraTelemetry(
     val batteryPct: Int = 100,
     val batteryTempC: Int = 30,
