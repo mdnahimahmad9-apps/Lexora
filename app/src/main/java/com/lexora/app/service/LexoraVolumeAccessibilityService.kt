@@ -381,26 +381,51 @@ class LexoraVolumeAccessibilityService : AccessibilityService() {
             canvas.drawRoundRect(RectF(dpf(1f), dpf(1f), w - dpf(1f), h - dpf(1f)), dpf(41f), dpf(41f), stroke)
             stroke.shader = null
 
-            // Mini Lexora logo on top
+            // Mini Lexora hexagon L logo on top
             val cx = w / 2f
             val logoCy = dpf(44f)
             val logoR = dpf(17f)
+            val hex = Path().apply {
+                moveTo(cx, logoCy - logoR)
+                lineTo(cx + logoR * 0.88f, logoCy - logoR * 0.5f)
+                lineTo(cx + logoR * 0.88f, logoCy + logoR * 0.5f)
+                lineTo(cx, logoCy + logoR)
+                lineTo(cx - logoR * 0.88f, logoCy + logoR * 0.5f)
+                lineTo(cx - logoR * 0.88f, logoCy - logoR * 0.5f)
+                close()
+            }
             fill.shader = LinearGradient(
                 cx - logoR, logoCy - logoR, cx + logoR, logoCy + logoR,
-                intArrayOf(0xFFFF8A2B.toInt(), 0xFFFF3D6E.toInt()),
-                null, Shader.TileMode.CLAMP
+                intArrayOf(0xFFFFC53D.toInt(), 0xFFFF8A2B.toInt(), 0xFFFF3D8B.toInt()),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
             )
-            canvas.drawCircle(cx, logoCy, logoR, fill)
+            canvas.drawPath(hex, fill)
             fill.shader = null
-            val n = Path().apply {
-                moveTo(cx - dpf(6f), logoCy + dpf(6f))
-                lineTo(cx - dpf(6f), logoCy - dpf(6f))
-                lineTo(cx + dpf(6f), logoCy + dpf(6f))
-                lineTo(cx + dpf(6f), logoCy - dpf(6f))
+            val lGlyph = Path().apply {
+                moveTo(cx - dpf(4.8f), logoCy - dpf(6.5f))
+                lineTo(cx - dpf(4.8f), logoCy + dpf(6.2f))
+                lineTo(cx + dpf(5.8f), logoCy + dpf(6.2f))
             }
             stroke.color = Color.WHITE
-            stroke.strokeWidth = dpf(2.4f)
-            canvas.drawPath(n, stroke)
+            stroke.strokeWidth = dpf(2.8f)
+            canvas.drawPath(lGlyph, stroke)
+            val spark = Path().apply {
+                val sx = cx + dpf(4.6f)
+                val sy = logoCy - dpf(4.2f)
+                val sr = dpf(3.2f)
+                val si = dpf(1.0f)
+                moveTo(sx, sy - sr)
+                lineTo(sx + si, sy - si)
+                lineTo(sx + sr, sy)
+                lineTo(sx + si, sy + si)
+                lineTo(sx, sy + sr)
+                lineTo(sx - si, sy + si)
+                lineTo(sx - sr, sy)
+                lineTo(sx - si, sy - si)
+                close()
+            }
+            fill.color = 0xFFFFE7C2.toInt()
+            canvas.drawPath(spark, fill)
 
             tinyPaint.color = 0xFFFFC53D.toInt()
             tinyPaint.textSize = dpf(9f)

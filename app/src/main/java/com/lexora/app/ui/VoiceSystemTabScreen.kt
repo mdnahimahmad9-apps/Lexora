@@ -173,7 +173,7 @@ fun VoiceSystemTabScreen(
                         com.lexora.app.voice.SmartMultilingualVoiceEngine.speak(
                             context = context,
                             tts = tts,
-                            text = if (isBn) "নেক্সোরা ভয়েস স্টুডিও টেস্ট সফল হয়েছে।" else "Lexora Voice Studio ready.",
+                            text = if (isBn) "লেক্সোরা ভয়েস স্টুডিও টেস্ট সফল হয়েছে।" else "Lexora Voice Studio ready.",
                             prefs = prefs,
                             priority = com.lexora.app.voice.SpeakPriority.URGENT
                         )

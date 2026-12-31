@@ -493,23 +493,43 @@ fun LexoraJewelLogo(palette: LexoraPalette, sizeDp: Dp = 44.dp) {
                 style = Stroke(width = s * 0.05f)
             )
         }
-        drawRoundRect(
-            color = palette.glassSurface,
-            topLeft = Offset(s * 0.26f, s * 0.26f),
-            size = Size(s * 0.48f, s * 0.48f),
-            cornerRadius = CornerRadius(s * 0.1f, s * 0.1f)
+        val hex = Path().apply {
+            moveTo(s * 0.50f, s * 0.20f)
+            lineTo(s * 0.76f, s * 0.35f)
+            lineTo(s * 0.76f, s * 0.65f)
+            lineTo(s * 0.50f, s * 0.80f)
+            lineTo(s * 0.24f, s * 0.65f)
+            lineTo(s * 0.24f, s * 0.35f)
+            close()
+        }
+        drawPath(path = hex, color = palette.glassSurface)
+        drawPath(
+            path = hex,
+            brush = Brush.linearGradient(listOf(palette.tertiary, palette.primary, palette.secondary)),
+            style = Stroke(width = s * 0.03f, join = StrokeJoin.Round)
         )
-        val n = Path().apply {
-            moveTo(s * 0.38f, s * 0.64f)
-            lineTo(s * 0.38f, s * 0.36f)
-            lineTo(s * 0.62f, s * 0.64f)
-            lineTo(s * 0.62f, s * 0.36f)
+        val lPath = Path().apply {
+            moveTo(s * 0.42f, s * 0.36f)
+            lineTo(s * 0.42f, s * 0.63f)
+            lineTo(s * 0.59f, s * 0.63f)
         }
         drawPath(
-            path = n,
-            brush = Brush.linearGradient(listOf(Color.White, palette.primary, palette.secondary)),
-            style = Stroke(width = s * 0.065f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            path = lPath,
+            brush = Brush.linearGradient(listOf(Color.White, palette.tertiary, palette.primary)),
+            style = Stroke(width = s * 0.07f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
+        val spark = Path().apply {
+            moveTo(s * 0.57f, s * 0.33f)
+            lineTo(s * 0.595f, s * 0.385f)
+            lineTo(s * 0.65f, s * 0.41f)
+            lineTo(s * 0.595f, s * 0.435f)
+            lineTo(s * 0.57f, s * 0.49f)
+            lineTo(s * 0.545f, s * 0.435f)
+            lineTo(s * 0.49f, s * 0.41f)
+            lineTo(s * 0.545f, s * 0.385f)
+            close()
+        }
+        drawPath(path = spark, color = Color(0xFFFFE7C2))
     }
 }
 

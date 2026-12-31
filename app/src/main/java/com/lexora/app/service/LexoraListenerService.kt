@@ -164,7 +164,7 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
             if (svc != null) {
                 svc.mainHandler.post {
                     svc.enqueueSpeech(
-                        text = if (bn) "নেক্সোরা স্ক্রিন-অফ ডায়াগনস্টিক সফল। জিরো-লেটেন্সি ওয়েক কোর সম্পূর্ণ সচল।" else "Lexora Screen-Off Diagnostic Passed. Zero latency wake core is 100 percent operational.",
+                        text = if (bn) "লেক্সোরা স্ক্রিন-অফ ডায়াগনস্টিক সফল। জিরো-লেটেন্সি ওয়েক কোর সম্পূর্ণ সচল।" else "Lexora Screen-Off Diagnostic Passed. Zero latency wake core is 100 percent operational.",
                         isBangla = bn,
                         categoryTag = "VIP",
                         priority = 100,

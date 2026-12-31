@@ -195,7 +195,7 @@ fun CoreSystemTabScreen(
                             color = palette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            tr(isBn, "প্রিজম ${LexoraPrefs.VERSION_TAG} • নেক্সোরা কোর", "Prism ${LexoraPrefs.VERSION_TAG} • Lexora Core"),
+                            tr(isBn, "প্রিজম ${LexoraPrefs.VERSION_TAG} • লেক্সোরা কোর", "Prism ${LexoraPrefs.VERSION_TAG} • Lexora Core"),
                             color = palette.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -472,7 +472,7 @@ fun CoreSystemTabScreen(
                     com.lexora.app.voice.SmartMultilingualVoiceEngine.speak(
                         context = context,
                         tts = tts,
-                        text = tr(isBn, "নেক্সোরা প্রিজম ওএস। কোর প্রস্তুত। জিরো-লিক কোর প্রস্তুত।", "Lexora Prism OS. Core ready. Zero-leak core ready."),
+                        text = tr(isBn, "লেক্সোরা প্রিজম ওএস। কোর প্রস্তুত। জিরো-লিক কোর প্রস্তুত।", "Lexora Prism OS. Core ready. Zero-leak core ready."),
                         prefs = prefs,
                         priority = com.lexora.app.voice.SpeakPriority.URGENT
                     )
