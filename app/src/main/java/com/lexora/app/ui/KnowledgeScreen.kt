@@ -175,17 +175,32 @@ fun KnowledgeScreen(
         if (granted) startVoice() else status = tr(isBn, "মাইকের অনুমতি দিন", "Allow microphone access")
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
         busy = true
-        status = tr(isBn, "বই পড়া হচ্ছে...", "Reading the book...")
         scope.launch {
-            val result = withContext(Dispatchers.IO) { BookImporter.import(context, uri) }
+            var addedCount = 0
+            var lastTitle: String? = null
+            var lastError: String? = null
+            uris.forEachIndexed { idx, uri ->
+                status = if (uris.size > 1) {
+                    tr(isBn, "বই পড়া হচ্ছে (${idx + 1}/${uris.size})...", "Reading book (${idx + 1}/${uris.size})...")
+                } else {
+                    tr(isBn, "বই পড়া হচ্ছে...", "Reading the book...")
+                }
+                val result = withContext(Dispatchers.IO) { BookImporter.import(context, uri) }
+                if (result.ok) {
+                    addedCount++
+                    lastTitle = result.book?.title
+                } else {
+                    lastError = result.error
+                }
+            }
             busy = false
-            status = if (result.ok) {
-                tr(isBn, "বই যোগ হয়েছে: ${result.book?.title}", "Book added: ${result.book?.title}")
-            } else {
-                result.error ?: tr(isBn, "বই যোগ করা যায়নি", "The book could not be added")
+            status = when {
+                addedCount > 1 -> tr(isBn, "${addedCount}টি বই যোগ হয়েছে", "$addedCount books added")
+                addedCount == 1 -> tr(isBn, "বই যোগ হয়েছে: $lastTitle", "Book added: $lastTitle")
+                else -> lastError ?: tr(isBn, "বই যোগ করা যায়নি", "The book could not be added")
             }
             reloadBooks()
         }
