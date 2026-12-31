@@ -190,10 +190,12 @@ object Model2VecEmbedder {
 
     // ---------------------------------------------------------------- tokenizer
 
+    private val multiSpaceRegex = Regex("\\s+")
+
     /** SentencePiece-style unigram segmentation with a Viterbi search. */
     private fun tokenize(kb: ByteBuffer, raw: String): IntArray {
         var text = Normalizer.normalize(raw, Normalizer.Form.NFKC)
-            .replace(Regex("\\s+"), " ")
+            .replace(multiSpaceRegex, " ")
             .trim()
         if (text.isEmpty()) return IntArray(0)
         if (text.length > 400) text = text.substring(0, 400)

@@ -164,16 +164,21 @@ $contextBlock
         for (phrase in commandPhrases) {
             q = q.replace(phrase, " ", ignoreCase = true)
         }
-        q = q.replace(Regex("^(বলুন|বল|বলো|please|tell me|what does|what is)\\s+", RegexOption.IGNORE_CASE), "")
-        q = q.replace(Regex("[?؟।]+"), " ")
-        return q.replace(Regex("\\s+"), " ").trim()
+        q = q.replace(leadingPromptRegex, "")
+        q = q.replace(punctuationRegex, " ")
+        return q.replace(multiSpaceRegex, " ").trim()
     }
+
+    private val leadingPromptRegex = Regex("^(বলুন|বল|বলো|please|tell me|what does|what is)\\s+", RegexOption.IGNORE_CASE)
+    private val punctuationRegex = Regex("[?؟।]+")
+    private val multiSpaceRegex = Regex("\\s+")
+    private val sentenceSplitRegex = Regex("(?<=[।.!?])\\s+")
 
     /** Selects up to four sentences that best match the question, in reading order. */
     fun pickSentences(text: String, query: String, maxChars: Int = 650): String {
-        val clean = text.replace(Regex("\\s+"), " ").trim()
+        val clean = text.replace(multiSpaceRegex, " ").trim()
         if (clean.length <= maxChars) return clean
-        val sentences = clean.split(Regex("(?<=[।.!?])\\s+")).map { it.trim() }.filter { it.length > 10 }
+        val sentences = clean.split(sentenceSplitRegex).map { it.trim() }.filter { it.length > 10 }
         if (sentences.isEmpty()) return clean.take(maxChars).trimEnd() + "…"
         val qTokens = HashingEmbedder.tokenize(query).toHashSet()
         val scored = sentences.mapIndexed { idx, s ->

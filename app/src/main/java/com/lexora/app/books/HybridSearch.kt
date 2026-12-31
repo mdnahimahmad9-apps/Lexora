@@ -154,9 +154,11 @@ object HybridSearch {
         }
     }
 
+    private val multiSpaceRegex = Regex("\\s+")
+
     /** Returns a compact excerpt around the first query hit (for answer cards). */
     fun snippet(text: String, query: String, maxChars: Int = 280): String {
-        val clean = text.replace(Regex("\\s+"), " ").trim()
+        val clean = text.replace(multiSpaceRegex, " ").trim()
         if (clean.length <= maxChars) return clean
         val tokens = HashingEmbedder.tokenize(query).sortedByDescending { it.length }
         var pos = -1
