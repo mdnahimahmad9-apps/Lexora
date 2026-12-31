@@ -330,10 +330,14 @@ class LexoraListenerService : NotificationListenerService(), TextToSpeech.OnInit
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    MemoryGuard.releaseHeavyEngines()
                     val engineOk = runCatching { tts?.engines?.isNotEmpty() == true }.getOrDefault(false)
                     if (!isTtsReady || tts == null || !engineOk) {
                         initTtsEngine(force = true)
                     }
+                }
+                Intent.ACTION_BATTERY_LOW -> {
+                    MemoryGuard.releaseHeavyEngines()
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     liveIsInPocket = false

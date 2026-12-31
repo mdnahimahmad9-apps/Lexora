@@ -87,6 +87,8 @@ fun KnowledgeScreen(
     var answer by remember { mutableStateOf<BookAnswer?>(null) }
     var busy by remember { mutableStateOf(false) }
     val books = remember { mutableStateListOf<Book>() }
+    var selectedBookId by remember { mutableStateOf<Long?>(null) }
+    var selectedHitForReader by remember { mutableStateOf<BookHit?>(null) }
 
     fun reloadBooks() {
         scope.launch {
@@ -124,7 +126,7 @@ fun KnowledgeScreen(
         scope.launch {
             val lang = if (isBn) SpeechLang.BANGLA else SpeechLang.ENGLISH
             val res = withContext(Dispatchers.Default) {
-                runCatching { BookReasoner.answer(context, question, lang) }.getOrNull()
+                runCatching { BookReasoner.answer(context, question, lang, bookIdFilter = selectedBookId) }.getOrNull()
             }
             busy = false
             answer = res
@@ -380,7 +382,9 @@ fun KnowledgeScreen(
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp
                     )
-                    a.hits.take(5).forEach { hit -> HitCard(hit, palette, isBn) }
+                    a.hits.take(5).forEach { hit ->
+                        HitCard(hit, palette, isBn) { selectedHitForReader = hit }
+                    }
                 }
             }
         }
@@ -403,13 +407,15 @@ fun KnowledgeScreen(
         } else {
             Spacer(Modifier.height(6.dp))
             books.forEach { book ->
+                val isSelected = selectedBookId == book.id
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(palette.glassSurface)
-                        .border(1.dp, palette.glassBorder, RoundedCornerShape(14.dp))
+                        .background(if (isSelected) palette.primary.copy(alpha = 0.16f) else palette.glassSurface)
+                        .border(1.dp, if (isSelected) palette.primary else palette.glassBorder, RoundedCornerShape(14.dp))
+                        .clickable { selectedBookId = if (isSelected) null else book.id }
                         .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -444,16 +450,58 @@ fun KnowledgeScreen(
 
         Spacer(Modifier.height(24.dp))
     }
+
+    selectedHitForReader?.let { hit ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { selectedHitForReader = null },
+            containerColor = palette.bgCard,
+            titleContentColor = palette.textPrimary,
+            textContentColor = palette.textSecondary,
+            title = {
+                Column {
+                    Text(hit.bookTitle, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = palette.textPrimary)
+                    Text(
+                        "${tr(isBn, "অধ্যায়", "Chapter")}: ${hit.chapter} • ${tr(isBn, "পৃষ্ঠা", "Page")}: ${hit.pageLabel}",
+                        fontSize = 11.sp,
+                        color = palette.primary
+                    )
+                }
+            },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        com.lexora.app.textintegrity.TextIntegrity.contentDisplay(hit.text),
+                        color = palette.textPrimary,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    SmartMultilingualVoiceEngine.speak(context, tts, hit.text, prefs, SpeakPriority.URGENT)
+                }) {
+                    Text(tr(isBn, "পড়ে শোনাও", "Speak"), color = palette.primary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { selectedHitForReader = null }) {
+                    Text(tr(isBn, "বন্ধ করুন", "Close"), color = palette.textSecondary)
+                }
+            }
+        )
+    }
 }
 
 @Composable
-private fun HitCard(hit: BookHit, palette: LexoraPalette, isBn: Boolean) {
+private fun HitCard(hit: BookHit, palette: LexoraPalette, isBn: Boolean, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(palette.glassSurface.copy(alpha = 0.6f))
+            .clickable { onClick() }
             .padding(10.dp)
     ) {
         Text(
@@ -463,7 +511,7 @@ private fun HitCard(hit: BookHit, palette: LexoraPalette, isBn: Boolean) {
             fontSize = 12.sp
         )
         Text(
-            "${tr(isBn, "অধ্যায়", "Chapter")}: ${hit.chapter}  •  ${tr(isBn, "পৃষ্ঠা", "Page")}: ${hit.pageLabel}",
+            "${tr(isBn, "অধ্যায়", "Chapter")}: ${hit.chapter}  •  ${tr(isBn, "পৃষ্ঠা", "Page")}: ${hit.pageLabel}  •  ${tr(isBn, "পুরো পৃষ্ঠা পড়ুন", "Tap to read full page")}",
             color = palette.primary,
             fontSize = 11.sp
         )

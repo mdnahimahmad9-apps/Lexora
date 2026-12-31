@@ -20,7 +20,12 @@ object BookReasoner {
         "according to the book", "in the book", "search the book", "tell me from"
     )
 
-    suspend fun answer(context: Context, question: String, forceLang: SpeechLang? = null): BookAnswer =
+    suspend fun answer(
+        context: Context,
+        question: String,
+        forceLang: SpeechLang? = null,
+        bookIdFilter: Long? = null
+    ): BookAnswer =
         withContext(Dispatchers.IO) {
             val lang = forceLang ?: TtsScriptRouter.detectPrimary(question)
             val store = BookStore.get(context)
@@ -40,7 +45,8 @@ object BookReasoner {
                 .orEmpty()
                 .ifBlank { question }
             val cleaned = cleanQuestion(planned)
-            val hits = HybridSearch.search(context, cleaned.ifBlank { planned }, 5)
+            val rawHits = HybridSearch.search(context, cleaned.ifBlank { planned }, if (bookIdFilter != null) 15 else 5)
+            val hits = if (bookIdFilter != null) rawHits.filter { it.bookId == bookIdFilter }.take(5) else rawHits
             if (hits.isEmpty()) {
                 return@withContext BookAnswer(
                     if (lang == SpeechLang.ENGLISH) "I could not find anything about that in your books. Try asking with different words."
