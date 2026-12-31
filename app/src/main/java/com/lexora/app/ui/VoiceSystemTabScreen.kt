@@ -188,69 +188,41 @@ fun VoiceSystemTabScreen(
             }
         }
 
-        // Bangla-Only Voice Switch (ON = Phone System Voice / Male, OFF = Built-in Female Bangla)
+        // Pure Phone System TTS (no built-in app TTS overrides)
         item {
             OsSectionHeader(
-                tr(isBn, "বাংলা ভয়েস সিস্টেম", "Bangla Voice System"),
+                tr(isBn, "ফোনের সিস্টেম TTS ভয়েস", "Phone System TTS Voice"),
                 palette,
-                badgeText = if (useSystemBanglaVoice) "SYSTEM" else "FEMALE"
+                badgeText = "SYSTEM TTS"
             )
             OsBentoCard(palette = palette) {
-                OsToggleRow(
-                    tr(isBn, "বাংলার জন্য ফোনের সিস্টেম ভয়েস (Male)", "Use Phone System Voice for Bangla"),
+                Text(
                     tr(
                         isBn,
-                        "অন থাকলে শুধু বাংলা পড়তে ফোনের সিস্টেম ভয়েস চলবে; অফ থাকলে অ্যাপের ইন-বিল্ড বাংলা ফিমেল ভয়েস চলবে। অন্য সব ভাষা ফোনের সিস্টেম ভয়েসেই চলবে।",
-                        "ON: uses phone System TTS for Bangla. OFF: uses built-in female Bangla voice. All other languages follow System TTS."
+                        "অ্যাপের ভেতরে কোনো আলাদা বিল্ট-ইন ভয়েস নেই। ফোনের Android System TTS সেটিংসে যে ইঞ্জিন ও ভয়েস সেট করা আছে, বাংলা, ইংরেজি ও আরবি সব জায়গায় ঠিক সেটাই কাজ করবে।",
+                        "No built-in app voice overrides. Lexora uses the exact TTS engine and voice configured in your phone's Android System TTS settings across all languages."
                     ),
-                    useSystemBanglaVoice,
-                    palette
-                ) { enabled ->
-                    useSystemBanglaVoice = enabled
-                    prefs.useSystemBanglaVoice = enabled
-                }
-
-                Spacer(Modifier.height(10.dp))
-                var arabicTarget by remember { mutableStateOf(prefs.arabicTtsTarget) }
-                Text(
-                    tr(isBn, "আরবি লেখা কোন ভয়েসে পড়বে?", "Arabic Text Voice Target"),
-                    color = palette.textPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
+                    color = palette.textSecondary,
+                    fontSize = 11.sp
                 )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    listOf(
-                        "ar" to tr(isBn, "আরবি / সিস্টেম", "Arabic / System"),
-                        "en" to tr(isBn, "ইংরেজি মডেল", "English Model"),
-                        "bn" to tr(isBn, "বাংলা মডেল", "Bangla Model")
-                    ).forEach { (key, label) ->
-                        val selected = arabicTarget == key
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) palette.primary else palette.glassSurface)
-                                .border(1.dp, if (selected) palette.primary else palette.glassBorder, RoundedCornerShape(12.dp))
-                                .clickable {
-                                    arabicTarget = key
-                                    prefs.arabicTtsTarget = key
-                                }
-                                .padding(vertical = 8.dp, horizontal = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                label,
-                                color = if (selected) palette.bgDeep else palette.textPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent("com.android.settings.TTS_SETTINGS")
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                             )
                         }
-                    }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        tr(isBn, "ফোনের System TTS সেটিংস খুলুন", "Open Phone System TTS Settings"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

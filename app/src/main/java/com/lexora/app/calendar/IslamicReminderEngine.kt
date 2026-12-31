@@ -92,7 +92,7 @@ object IslamicSchedulePlanner {
         else -> emptyList()
     }
 
-    fun buildPrayerTimes(schedules: List<VoiceSchedule>): List<PrayerTime> {
+    fun buildPrayerTimes(schedules: List<VoiceSchedule>, ramadanToday: RamadanDay? = null): List<PrayerTime> {
         return defaultPrayers.map { def ->
             val found = schedules.firstOrNull { sch ->
                 if (!sch.enabled) return@firstOrNull false
@@ -102,7 +102,20 @@ object IslamicSchedulePlanner {
                     def.nameEn.lowercase(Locale.ENGLISH).let { lbl.contains(it) }
                 hasKey && kws.any { lbl.contains(it) }
             }
-            if (found != null) def.copy(hour = found.startHour.coerceIn(0, 23), minute = found.startMinute.coerceIn(0, 59)) else def
+            if (found != null) {
+                def.copy(hour = found.startHour.coerceIn(0, 23), minute = found.startMinute.coerceIn(0, 59))
+            } else if (ramadanToday != null && def.key == "fajr") {
+                val sehriT = RamadanCalendarEngine.parseTimeToLocalTime(ramadanToday.sehri)
+                if (sehriT != null) {
+                    val fajrT = sehriT.plusMinutes(4)
+                    def.copy(hour = fajrT.hour, minute = fajrT.minute)
+                } else def
+            } else if (ramadanToday != null && def.key == "maghrib") {
+                val iftarT = RamadanCalendarEngine.parseTimeToLocalTime(ramadanToday.iftar)
+                if (iftarT != null) def.copy(hour = iftarT.hour, minute = iftarT.minute) else def
+            } else {
+                def
+            }
         }
     }
 
@@ -483,7 +496,8 @@ object IslamicReminderEngine {
     fun buildPrayerAnswer(context: Context, query: String, isBn: Boolean, now: LocalDateTime = LocalDateTime.now()): String {
         val appCtx = context.applicationContext
         val prefs = LexoraPrefs(appCtx)
-        val prayers = IslamicSchedulePlanner.buildPrayerTimes(prefs.getVoiceSchedules())
+        val ramadanToday = RamadanCalendarEngine.todayInfo(appCtx, now.toLocalDate()).today
+        val prayers = IslamicSchedulePlanner.buildPrayerTimes(prefs.getVoiceSchedules(), ramadanToday)
         val lower = query.lowercase(Locale.ENGLISH)
         val selected = prayers.firstOrNull { p ->
             IslamicSchedulePlanner.prayerKeywords(p.key).any { lower.contains(it) }

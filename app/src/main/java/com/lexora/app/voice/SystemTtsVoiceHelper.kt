@@ -138,19 +138,13 @@ object SystemTtsVoiceHelper {
         SYSTEM_DEFAULT
     }
 
-    internal fun selectionModeFor(text: String, useSystemBanglaVoice: Boolean): VoiceSelectionMode {
-        val hasBangla = text.any { it in '\u0980'..'\u09FF' }
-        return if (hasBangla && !useSystemBanglaVoice) {
-            VoiceSelectionMode.FEMALE_ONLY
-        } else {
-            VoiceSelectionMode.SYSTEM_DEFAULT
-        }
-    }
+    internal fun selectionModeFor(text: String, useSystemBanglaVoice: Boolean): VoiceSelectionMode =
+        VoiceSelectionMode.SYSTEM_DEFAULT
 
     fun applyForText(
         tts: TextToSpeech,
         text: String,
-        useSystemBanglaVoice: Boolean = false,
+        useSystemBanglaVoice: Boolean = true,
         arabicTarget: String = "ar"
     ) {
         val hasBangla = text.any { it in '\u0980'..'\u09FF' }
@@ -164,35 +158,8 @@ object SystemTtsVoiceHelper {
             runCatching { tts.voices?.toList().orEmpty() }.getOrDefault(emptyList())
         }
 
-        val routeToBangla = hasBangla || (hasArabic && arabicTarget == "bn")
-
-        // Non-Bangla languages (English, Arabic, etc.) always use their own target voice.
-        if (!routeToBangla) {
-            if (hasArabic && arabicTarget != "en") {
-                applySystemVoiceForLang(
-                    tts = tts,
-                    targetLang = "ar",
-                    fallbackLocale = Locale.forLanguageTag("ar-SA"),
-                    defaultVoice = defaultVoice,
-                    currentVoice = currentVoice,
-                    allVoices = allVoices
-                )
-            } else {
-                applySystemVoiceForLang(
-                    tts = tts,
-                    targetLang = "en",
-                    fallbackLocale = Locale.US,
-                    defaultVoice = defaultVoice,
-                    currentVoice = currentVoice,
-                    allVoices = allVoices
-                )
-            }
-            return
-        }
-
-        // Bangla-only switch ON: use phone's System TTS Bangla voice (including male).
-        if (useSystemBanglaVoice) {
-            applySystemVoiceForLang(
+        when {
+            hasBangla -> applySystemVoiceForLang(
                 tts = tts,
                 targetLang = "bn",
                 fallbackLocale = Locale.forLanguageTag("bn-BD"),
@@ -200,48 +167,22 @@ object SystemTtsVoiceHelper {
                 currentVoice = currentVoice,
                 allVoices = allVoices
             )
-            return
-        }
-
-        // Bangla-only switch OFF (default): use app's built-in female Bangla voice selection.
-        if (currentVoice != null &&
-            currentVoice.locale?.language.equals("bn", ignoreCase = true) &&
-            isFemaleVoice(currentVoice)
-        ) {
-            return
-        }
-
-        if (defaultVoice != null &&
-            defaultVoice.locale?.language.equals("bn", ignoreCase = true) &&
-            isFemaleVoice(defaultVoice)
-        ) {
-            runCatching { tts.voice = defaultVoice }
-            return
-        }
-
-        val bestVoice = pickBestFemaleVoice(allVoices, "bn")
-        if (bestVoice != null) {
-            if (currentVoice?.name != bestVoice.name) {
-                runCatching { tts.voice = bestVoice }
-            }
-            return
-        }
-
-        if (defaultVoice != null &&
-            defaultVoice.locale?.language.equals("bn", ignoreCase = true) &&
-            !isMaleVoice(defaultVoice)
-        ) {
-            runCatching { tts.voice = defaultVoice }
-            return
-        }
-
-        if (allVoices.isEmpty()) {
-            val desired = Locale.forLanguageTag("bn-BD")
-            runCatching {
-                if (tts.isLanguageAvailable(desired) >= TextToSpeech.LANG_AVAILABLE) {
-                    tts.language = desired
-                }
-            }
+            hasArabic -> applySystemVoiceForLang(
+                tts = tts,
+                targetLang = "ar",
+                fallbackLocale = Locale.forLanguageTag("ar-SA"),
+                defaultVoice = defaultVoice,
+                currentVoice = currentVoice,
+                allVoices = allVoices
+            )
+            else -> applySystemVoiceForLang(
+                tts = tts,
+                targetLang = "en",
+                fallbackLocale = Locale.US,
+                defaultVoice = defaultVoice,
+                currentVoice = currentVoice,
+                allVoices = allVoices
+            )
         }
     }
 }

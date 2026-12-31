@@ -59,5 +59,6 @@ add_library(lexora_core SHARED lexora_core.cpp onnx_embed.cpp sqlite_vec_bridge.
 target_compile_features(lexora_core PRIVATE cxx_std_20)
 target_include_directories(lexora_core PRIVATE ${ORT_INCLUDE} ${SQLITE_DIR} ${SQLITE_VEC_DIR})
 target_compile_options(lexora_core PRIVATE -O3 -fno-math-errno -Wall -Wextra -Wno-unused-parameter)
+target_link_options(lexora_core PRIVATE "-Wl,-z,max-page-size=16384")
 target_link_libraries(lexora_core zstd sqlite3 log dl)
 

@@ -93,7 +93,7 @@ class SmartVoiceEngineUnitTest {
     @Test
     fun banglaOnlySwitchLeavesEnglishAndArabicOnSystemDefault() {
         assertEquals(
-            SystemTtsVoiceHelper.VoiceSelectionMode.FEMALE_ONLY,
+            SystemTtsVoiceHelper.VoiceSelectionMode.SYSTEM_DEFAULT,
             SystemTtsVoiceHelper.selectionModeFor("নতুন মেসেজ এসেছে", useSystemBanglaVoice = false)
         )
         assertEquals(
