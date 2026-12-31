@@ -61,7 +61,7 @@ object BookSanitizer {
         }
         // Common Bijoy vowel signs / consonants (approximate, word-level map above is safer).
         val charMap = mapOf(
-            '†' to 'ে', '‡' to 'ে', '' to '্', '' to '্', '…' to '।', 'Ø' to 'ক', 'Ø' to 'ক',
+            '†' to 'ে', '‡' to 'ে', '' to '্', '' to '্', '…' to '।', 'Ø' to 'ক',
             'K' to 'ক', 'M' to 'গ', 'N' to 'ঘ', 'O' to 'ঙ', 'P' to 'চ', 'R' to 'জ', 'S' to 'ঝ',
             'T' to 'ট', 'U' to 'ঠ', 'V' to 'ড', 'W' to 'ঢ', 'X' to 'ণ', 'Y' to 'ত', 'Z' to 'থ',
             'a' to 'া', 'i' to 'ি', 'u' to 'ু', 'e' to 'ে', 'o' to 'ো', 'y' to "য়", 'v' to 'ব',

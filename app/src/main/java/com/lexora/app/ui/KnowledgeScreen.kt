@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,11 +20,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,18 +39,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lexora.app.books.Book
 import com.lexora.app.books.BookAnswer
 import com.lexora.app.books.BookHit
 import com.lexora.app.books.BookImporter
 import com.lexora.app.books.BookReasoner
 import com.lexora.app.books.BookStore
+import com.lexora.app.books.HybridSearch
+import com.lexora.app.books.VectorIndex
 import com.lexora.app.data.LexoraPrefs
 import com.lexora.app.device.DeviceCapabilityManager
 import com.lexora.app.voice.SherpaVoice
@@ -75,7 +86,7 @@ fun KnowledgeScreen(
     var status by remember { mutableStateOf<String?>(null) }
     var answer by remember { mutableStateOf<BookAnswer?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val books = remember { mutableStateListOf<String>() }
+    val books = remember { mutableStateListOf<Book>() }
 
     fun reloadBooks() {
         scope.launch {
@@ -83,7 +94,19 @@ fun KnowledgeScreen(
                 runCatching { BookStore.get(context).listBooks() }.getOrDefault(emptyList())
             }
             books.clear()
-            list.forEach { books.add("${it.title} • ${it.chunkCount} ${tr(isBn, "অংশ", "parts")}") }
+            books.addAll(list)
+        }
+    }
+
+    fun deleteBook(book: Book) {
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching { BookStore.get(context).deleteBook(book.id) }
+                runCatching { VectorIndex.removeBook(context, book.id) }
+                runCatching { HybridSearch.rebuildNativeIndex(context) }
+            }
+            status = tr(isBn, "বই মুছে ফেলা হয়েছে: ${book.title}", "Deleted book: ${book.title}")
+            reloadBooks()
         }
     }
 
@@ -234,7 +257,11 @@ fun KnowledgeScreen(
         )
         Spacer(Modifier.height(10.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
@@ -374,13 +401,44 @@ fun KnowledgeScreen(
                 fontSize = 12.sp
             )
         } else {
-            books.forEach { name ->
-                Text(
-                    "• $name",
-                    color = palette.textSecondary,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(vertical = 2.dp)
-                )
+            Spacer(Modifier.height(6.dp))
+            books.forEach { book ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.glassSurface)
+                        .border(1.dp, palette.glassBorder, RoundedCornerShape(14.dp))
+                        .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            book.title,
+                            color = palette.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "${book.format} • ${book.chunkCount} ${tr(isBn, "অংশ", "parts")}",
+                            color = palette.textSecondary,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = { deleteBook(book) }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Delete,
+                            contentDescription = tr(isBn, "বই মুছুন", "Delete book"),
+                            tint = Color(0xFFEF4444),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
         }
 

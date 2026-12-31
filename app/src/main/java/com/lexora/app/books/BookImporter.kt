@@ -10,19 +10,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.util.zip.ZipInputStream
+import java.util.zip.ZipFile
 
 /**
- * Imports PDF, EPUB, TXT and JSON books from the phone storage (SAF), cleans
- * the text with [BookSanitizer], splits it into page/paragraph chunks and
+ * Imports PDF, EPUB, TXT, JSON and scanned book images from the phone storage (SAF),
+ * cleans the text with [BookSanitizer], splits it into page/paragraph chunks and
  * writes them to [BookStore]. 100% offline.
  */
 object BookImporter {
 
     private const val MAX_CHUNK = 1100
+    private const val MAX_TEXT_FILE_BYTES = 24L * 1024L * 1024L
 
     private data class Spec(val chapter: String, val pageLabel: String, val text: String)
 
@@ -48,25 +47,29 @@ object BookImporter {
 
             val baseName = displayName.substringBeforeLast('.', displayName).ifBlank { "Untitled" }
             val lowerName = displayName.lowercase()
+            val mime = runCatching { appCtx.contentResolver.getType(uri).orEmpty() }.getOrDefault("")
             val headerBytes = ByteArray(minOf(2048L, tmp.length()).toInt())
             tmp.inputStream().use { it.read(headerBytes) }
             val isZip = headerBytes.size > 4 && headerBytes[0] == 'P'.code.toByte() && headerBytes[1] == 'K'.code.toByte()
+            val isImage = mime.startsWith("image/") ||
+                lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg") ||
+                lowerName.endsWith(".png") || lowerName.endsWith(".webp")
             val head = String(headerBytes, Charsets.ISO_8859_1).trimStart()
 
             val parsed: Parsed = when {
                 lowerName.endsWith(".pdf") || head.startsWith("%PDF") -> parsePdf(appCtx, tmp, baseName)
+                isImage -> parseImage(appCtx, tmp, baseName)
                 lowerName.endsWith(".epub") || isZip -> {
-                    val bytes = tmp.readBytes()
-                    parseEpub(bytes, baseName) ?: run {
+                    parseEpubFile(tmp, baseName) ?: run {
                         if (lowerName.endsWith(".epub")) throw IllegalStateException("This EPUB could not be read")
-                        parseTxt(decodeText(bytes), baseName, "TXT")
+                        parseTxt(readTextStreaming(tmp), baseName, "TXT")
                     }
                 }
                 lowerName.endsWith(".json") || head.startsWith("{") || head.startsWith("[") -> {
-                    val raw = decodeText(tmp.readBytes())
+                    val raw = readTextStreaming(tmp)
                     parseJson(raw, baseName) ?: parseTxt(raw, baseName, "JSON")
                 }
-                else -> parseTxt(decodeText(tmp.readBytes()), baseName, "TXT")
+                else -> parseTxt(readTextStreaming(tmp), baseName, "TXT")
             }
 
             if (parsed.specs.isEmpty()) {
@@ -195,90 +198,152 @@ object BookImporter {
         }
     }
 
-    private fun parseEpub(bytes: ByteArray, baseName: String): Parsed? {
-        val entries = LinkedHashMap<String, ByteArray>()
-        runCatching {
-            ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
-                var e = zis.nextEntry
-                while (e != null) {
-                    if (!e.isDirectory) {
-                        val out = ByteArrayOutputStream()
-                        zis.copyTo(out)
-                        entries[e.name] = out.toByteArray()
-                    }
-                    zis.closeEntry()
-                    e = zis.nextEntry
-                }
-            }
+    private fun parseImage(context: Context, imageFile: File, baseName: String): Parsed {
+        val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(imageFile.absolutePath, opts)
+        val maxDim = com.lexora.app.calendar.CalendarOcrUtils.MAX_OCR_DIM
+        var sample = 1
+        while (opts.outWidth / sample > maxDim * 2 || opts.outHeight / sample > maxDim * 2) {
+            sample *= 2
         }
-        if (entries.isEmpty()) return null
-        val hasEpubMarker = entries.containsKey("mimetype") || entries.keys.any { it.endsWith(".opf") }
-        if (!hasEpubMarker) return null
+        val loadOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = android.graphics.BitmapFactory.decodeFile(imageFile.absolutePath, loadOpts)
+            ?: return Parsed(baseName, null, "IMAGE", 1, emptyList())
+        val safe = com.lexora.app.calendar.CalendarOcrUtils.downscale(bmp, maxDim)
+        val text = try {
+            com.lexora.app.calendar.TripleCalendarEngine.runTesseractBanglaArabicOcr(context, safe)
+        } finally {
+            if (safe !== bmp) runCatching { safe.recycle() }
+            runCatching { bmp.recycle() }
+        }
+        val clean = BookSanitizer.sanitize(text)
+        if (clean.length < 15) return Parsed(baseName, null, "IMAGE", 1, emptyList())
+        val specs = chunkText(clean).mapIndexed { i, part ->
+            Spec(chapter = "পৃষ্ঠা 1", pageLabel = if (i == 0) "পৃষ্ঠা 1" else "পৃষ্ঠা 1 • অংশ ${i + 1}", text = part)
+        }
+        return Parsed(baseName, null, "IMAGE", 1, specs)
+    }
 
-        val containerXml = entries["META-INF/container.xml"]?.let { String(it, Charsets.UTF_8) }
-        val opfPath = containerXml?.let { Regex("full-path=\"([^\"]+)\"").find(it)?.groupValues?.get(1) }
-            ?: entries.keys.firstOrNull { it.endsWith(".opf") }
-        var title = baseName
-        var author: String? = null
-        val orderedDocs = ArrayList<ByteArray>()
-        val opfBytes = opfPath?.let { entries[it] }
-        if (opfBytes != null) {
-            val opf = String(opfBytes, Charsets.UTF_8)
-            Regex("<dc:title[^>]*>(.*?)</dc:title>", RegexOption.DOT_MATCHES_ALL).find(opf)?.groupValues?.get(1)
-                ?.let { title = decodeEntities(it.replace(Regex("<[^>]+>"), "")).trim().ifBlank { baseName } }
-            Regex("<dc:creator[^>]*>(.*?)</dc:creator>", RegexOption.DOT_MATCHES_ALL).find(opf)?.groupValues?.get(1)
-                ?.let { author = decodeEntities(it.replace(Regex("<[^>]+>"), "")).trim().ifBlank { null } }
-            val opfDir = opfPath!!.substringBeforeLast('/', "")
-            val manifest = HashMap<String, String>()
-            Regex("<item\\b[^>]*>").findAll(opf).forEach { m ->
-                val tag = m.value
-                val id = Regex("\\bid=\"([^\"]+)\"").find(tag)?.groupValues?.get(1)
-                val href = Regex("\\bhref=\"([^\"]+)\"").find(tag)?.groupValues?.get(1)
-                if (id != null && href != null) {
-                    val path = if (opfDir.isBlank()) href else "$opfDir/$href"
-                    manifest[id] = path.substringBefore('#')
-                }
+    private fun parseEpubFile(file: File, baseName: String): Parsed? {
+        val zip = runCatching { ZipFile(file) }.getOrNull() ?: return null
+        zip.use { zf ->
+            val entryNames = ArrayList<String>()
+            val enumeration = zf.entries()
+            while (enumeration.hasMoreElements()) {
+                val entry = enumeration.nextElement()
+                if (!entry.isDirectory) entryNames.add(entry.name)
             }
-            val spine = Regex("<spine[^>]*>(.*?)</spine>", RegexOption.DOT_MATCHES_ALL).find(opf)?.groupValues?.get(1)
-            spine?.let { sp ->
-                Regex("<itemref\\b[^>]*idref=\"([^\"]+)\"").findAll(sp).forEach { m ->
-                    manifest[m.groupValues[1]]?.let { path ->
-                        val norm = path.replace("%20", " ")
-                        entries[norm]?.let { orderedDocs.add(it) } ?: entries[path]?.let { orderedDocs.add(it) }
+            if (entryNames.isEmpty()) return null
+            val entrySet = entryNames.toHashSet()
+            val hasEpubMarker = entrySet.contains("mimetype") || entryNames.any { it.endsWith(".opf") }
+            if (!hasEpubMarker) return null
+
+            fun readEntryText(path: String): String? {
+                val entry = zf.getEntry(path)
+                    ?: zf.getEntry(path.replace("%20", " "))
+                    ?: return null
+                return runCatching {
+                    zf.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                }.getOrNull()
+            }
+
+            val containerXml = readEntryText("META-INF/container.xml")
+            val opfPath = containerXml?.let { Regex("full-path=\"([^\"]+)\"").find(it)?.groupValues?.get(1) }
+                ?: entryNames.firstOrNull { it.endsWith(".opf") }
+            var title = baseName
+            var author: String? = null
+            val orderedPaths = ArrayList<String>()
+            val opf = opfPath?.let { readEntryText(it) }
+            if (opf != null && opfPath != null) {
+                Regex("<dc:title[^>]*>(.*?)</dc:title>", RegexOption.DOT_MATCHES_ALL).find(opf)?.groupValues?.get(1)
+                    ?.let { title = decodeEntities(it.replace(Regex("<[^>]+>"), "")).trim().ifBlank { baseName } }
+                Regex("<dc:creator[^>]*>(.*?)</dc:creator>", RegexOption.DOT_MATCHES_ALL).find(opf)?.groupValues?.get(1)
+                    ?.let { author = decodeEntities(it.replace(Regex("<[^>]+>"), "")).trim().ifBlank { null } }
+                val opfDir = opfPath.substringBeforeLast('/', "")
+                val manifest = HashMap<String, String>()
+                Regex("<item\\b[^>]*>").findAll(opf).forEach { m ->
+                    val tag = m.value
+                    val id = Regex("\\bid=\"([^\"]+)\"").find(tag)?.groupValues?.get(1)
+                    val href = Regex("\\bhref=\"([^\"]+)\"").find(tag)?.groupValues?.get(1)
+                    if (id != null && href != null) {
+                        val path = if (opfDir.isBlank()) href else "$opfDir/$href"
+                        manifest[id] = path.substringBefore('#')
+                    }
+                }
+                val spine = Regex("<spine[^>]*>(.*?)</spine>", RegexOption.DOT_MATCHES_ALL).find(opf)?.groupValues?.get(1)
+                spine?.let { sp ->
+                    Regex("<itemref\\b[^>]*idref=\"([^\"]+)\"").findAll(sp).forEach { m ->
+                        manifest[m.groupValues[1]]?.let { path ->
+                            val norm = path.replace("%20", " ")
+                            when {
+                                norm in entrySet -> orderedPaths.add(norm)
+                                path in entrySet -> orderedPaths.add(path)
+                            }
+                        }
                     }
                 }
             }
-        }
-        if (orderedDocs.isEmpty()) {
-            entries.entries
-                .filter { it.key.endsWith(".xhtml", true) || it.key.endsWith(".html", true) || it.key.endsWith(".htm", true) }
-                .sortedBy { it.key }
-                .forEach { orderedDocs.add(it.value) }
-        }
-        if (orderedDocs.isEmpty()) return null
+            if (orderedPaths.isEmpty()) {
+                entryNames
+                    .filter { it.endsWith(".xhtml", true) || it.endsWith(".html", true) || it.endsWith(".htm", true) }
+                    .sorted()
+                    .forEach { orderedPaths.add(it) }
+            }
+            if (orderedPaths.isEmpty()) return null
 
-        val specs = ArrayList<Spec>()
-        orderedDocs.forEachIndexed { idx, docBytes ->
-            val html = String(docBytes, Charsets.UTF_8)
-            val heading = Regex("<h[1-3][^>]*>(.*?)</h[1-3]>", RegexOption.DOT_MATCHES_ALL).find(html)?.groupValues?.get(1)
-                ?.replace(Regex("<[^>]+>"), "")?.let { decodeEntities(it).trim() }?.takeIf { it.isNotBlank() }
-                ?: Regex("<title[^>]*>(.*?)</title>", RegexOption.DOT_MATCHES_ALL).find(html)?.groupValues?.get(1)
-                    ?.let { decodeEntities(it).trim() }?.takeIf { it.isNotBlank() }
-                ?: "অধ্যায় ${idx + 1}"
-            val text = BookSanitizer.sanitize(htmlToText(html))
-            if (text.length < 25) return@forEachIndexed
-            val parts = chunkText(text)
-            parts.forEachIndexed { partIndex, part ->
-                specs.add(
-                    Spec(
-                        chapter = heading,
-                        pageLabel = if (parts.size > 1) "$heading • অংশ ${partIndex + 1}" else heading,
-                        text = part
+            val specs = ArrayList<Spec>()
+            orderedPaths.forEachIndexed { idx, path ->
+                val html = readEntryText(path) ?: return@forEachIndexed
+                val heading = Regex("<h[1-3][^>]*>(.*?)</h[1-3]>", RegexOption.DOT_MATCHES_ALL).find(html)?.groupValues?.get(1)
+                    ?.replace(Regex("<[^>]+>"), "")?.let { decodeEntities(it).trim() }?.takeIf { it.isNotBlank() }
+                    ?: Regex("<title[^>]*>(.*?)</title>", RegexOption.DOT_MATCHES_ALL).find(html)?.groupValues?.get(1)
+                        ?.let { decodeEntities(it).trim() }?.takeIf { it.isNotBlank() }
+                    ?: "অধ্যায় ${idx + 1}"
+                val text = BookSanitizer.sanitize(htmlToText(html))
+                if (text.length < 25) return@forEachIndexed
+                val parts = chunkText(text)
+                parts.forEachIndexed { partIndex, part ->
+                    specs.add(
+                        Spec(
+                            chapter = heading,
+                            pageLabel = if (parts.size > 1) "$heading • অংশ ${partIndex + 1}" else heading,
+                            text = part
+                        )
                     )
-                )
+                }
+            }
+            return Parsed(title, author, "EPUB", orderedPaths.size, specs)
+        }
+    }
+
+    private fun readTextStreaming(file: File): String {
+        val maxRead = minOf(file.length(), MAX_TEXT_FILE_BYTES)
+        val sb = StringBuilder(maxRead.coerceAtMost(256_000L).toInt())
+        val buf = CharArray(16 * 1024)
+        var totalChars = 0L
+        file.bufferedReader(Charsets.UTF_8).use { reader ->
+            while (totalChars < MAX_TEXT_FILE_BYTES) {
+                val n = reader.read(buf)
+                if (n <= 0) break
+                sb.append(buf, 0, n)
+                totalChars += n
             }
         }
-        return Parsed(title, author, "EPUB", orderedDocs.size, specs)
+        val text = sb.toString()
+        val bad = text.count { it == '\uFFFD' }
+        return if (text.isNotEmpty() && bad > text.length / 200) {
+            file.bufferedReader(Charsets.ISO_8859_1).use { r ->
+                val out = StringBuilder(maxRead.coerceAtMost(256_000L).toInt())
+                var count = 0L
+                while (count < MAX_TEXT_FILE_BYTES) {
+                    val n = r.read(buf)
+                    if (n <= 0) break
+                    out.append(buf, 0, n)
+                    count += n
+                }
+                out.toString()
+            }
+        } else text
     }
 
     private fun parseTxt(raw: String, baseName: String, format: String): Parsed {
