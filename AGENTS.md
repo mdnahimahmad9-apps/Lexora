@@ -47,12 +47,11 @@
   2. `zac-keep2.gguf` (~450 MB) — ZAC-1 causal `keep2_plain` multi-resolution iSTFT decoder (44.1 kHz mono output).
   3. `spk-encoder.gguf` (~45 MB) — MECT-B2 + ASTP speaker encoder extracting a 192-d speaker embedding vector.
 - **Audio Format:** 15 Hz codec frames (10 × 4,096 codebooks, hop size 2,940 samples) → 44,100 Hz mono 16-bit PCM.
-- **Permission Note:** `android.permission.INTERNET` is enabled strictly for post-install GGUF model downloading (with user trigger and optional Wi-Fi-only constraint). `AD_ID` remains removed; core notification reading remains 100% offline.
+- **Permission Note:** `AD_ID` remains removed; core notification reading, voice output, and offline knowledge search remain 100% offline.
 
-## 5. Phased Upgrade Roadmap
+## 5. Finalized Architecture (`1.5.0-PRISM`)
 
-- **Phase 0 + Phase 1 (Current):** Repo audit, `AGENTS.md`, `.github/workflows/build.yml` (debug `arm64-v8a` APK builder), Gradle `arm64-v8a` + Manifest `largeHeap` / `INTERNET` / `FOREGROUND_SERVICE_DATA_SYNC`, and Resumable GGUF Model Downloader (`WorkManager` + UI card in Voice Studio).
-- **Phase 2:** `MultilingualTextNormalizer` (ICU4J NFC, Bangla কার/ফলা + Arabic Harakat protection, unified mixed-script prompts, number/time/date/currency/abbreviation expansion) + Kotlin unit tests.
-- **Phase 3:** Locale-Aware System TTS Auto-Sampler (`tts.defaultVoice` monitor, `synthesizeToFile()` 5–8s calibration WAV generator `ref_system_voice.wav`).
-- **Phase 4:** Native C++/JNI Integration (`libzonos_jni.so` wrapping `ggml`/`ZONOS3` + `spk-encoder.gguf` -> `target_speaker_emb.bin` + `backbone-ptq.gguf` + streaming `zac-keep2.gguf` -> `AudioTrack` `MODE_STREAM` 44.1 kHz mono).
-- **Phase 5:** `ZonosNotificationEngine` singleton queue manager, `ActivityManager.MemoryInfo` RAM guard, `onTrimMemory()` hook in `MemoryGuard`, integration with `LexoraListenerService`, idle unload, and seamless Android System TTS fallback.
+- **Voice Engine:** Unified to pure phone **Android System TTS** (`TtsLanguageRouter.useInternalVoice == false`) with ICU4J NFC normalization, Bangla/Arabic script protection, and pre-compiled `TextNormalizer` patterns.
+- **Performance & Stability:** `@Immutable` Compose state/palette models for 120Hz zero-jank rendering, `THREAD_PRIORITY_BACKGROUND` startup warmup, `MemoryGuard` (`TRIM_MEMORY_BACKGROUND` + low-RAM release), and pre-compiled hot-path `Regex`es across `books/` and `calendar/`.
+- **CI/CD:** `.github/workflows/build.yml` produces downloadable `arm64-v8a` debug `.apk` artifacts on every push to `main`.
+
