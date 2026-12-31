@@ -160,6 +160,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         com.lexora.app.device.MemoryGuard.install(applicationContext)
         com.lexora.app.ai.LiteRtLmRouter.enabled = prefs.tier2LlmEnabled
         Thread({
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             runCatching { StudioChimeEngine.warmupCache() }
             runCatching { HealthWatchdogWorker.schedule(applicationContext) }
             runCatching { LexoraWidgetProvider.refreshAll(applicationContext) }
