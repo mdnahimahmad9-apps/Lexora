@@ -135,6 +135,7 @@ fun RamadanCalendarScreen(
     var showPasteJsonDialog by remember { mutableStateOf(false) }
     var pasteJsonText by remember { mutableStateOf("") }
     var editingDay by remember { mutableStateOf<RamadanDay?>(null) }
+    var showVerifyDialog by remember { mutableStateOf(false) }
     val hasGeminiKey = remember(refreshKey) { GeminiCalendarVisionReader.hasApiKey(context) }
 
     LaunchedEffect(Unit) {
@@ -156,6 +157,9 @@ fun RamadanCalendarScreen(
         summary = RamadanCalendarEngine.getLastSummary(context)
         dayCount = RamadanCalendarEngine.getCount(context)
         refreshKey++
+        if (report.daysFound > 0) {
+            showVerifyDialog = true
+        }
     }
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
@@ -646,14 +650,19 @@ fun RamadanCalendarScreen(
                         Spacer(Modifier.height(4.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(tr(isBn, "সেভ করা রমজান দিন: ${RamadanCalendarEngine.bnNum(dayCount)} দিন", "Saved Ramadan days: $dayCount"), color = palette.emerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = {
-                                RamadanCalendarEngine.clearAll(context)
-                                dayCount = 0
-                                summary = ""
-                                photoThumb = null
-                                ocrReport = null
-                                refreshKey++
-                            }) { Text(tr(isBn, "মুছুন", "Clear"), color = Color(0xFFEF4444), fontSize = 11.sp) }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { showVerifyDialog = true }) {
+                                    Text(tr(isBn, "যাচাই ও এডিট", "Verify & Edit"), color = palette.primary, fontSize = 11.sp)
+                                }
+                                TextButton(onClick = {
+                                    RamadanCalendarEngine.clearAll(context)
+                                    dayCount = 0
+                                    summary = ""
+                                    photoThumb = null
+                                    ocrReport = null
+                                    refreshKey++
+                                }) { Text(tr(isBn, "মুছুন", "Clear"), color = Color(0xFFEF4444), fontSize = 11.sp) }
+                            }
                         }
                     }
                 }
@@ -777,7 +786,78 @@ fun RamadanCalendarScreen(
                 }) { Text(tr(isBn, "সেভ", "Save")) }
             },
             dismissButton = {
-                TextButton(onClick = { editingDay = null }) { Text(tr(isBn, "বাতিল", "Cancel")) }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        RamadanCalendarEngine.deleteDay(context, target.isoDate)
+                        dayCount = RamadanCalendarEngine.getCount(context)
+                        refreshKey++
+                        editingDay = null
+                    }) { Text(tr(isBn, "মুছুন", "Delete"), color = Color(0xFFEF4444)) }
+                    TextButton(onClick = { editingDay = null }) { Text(tr(isBn, "বাতিল", "Cancel")) }
+                }
+            }
+        )
+    }
+
+    if (showVerifyDialog && days.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { showVerifyDialog = false },
+            title = {
+                Text(
+                    tr(
+                        isBn,
+                        "যাচাই ও এডিট (${RamadanCalendarEngine.bnNum(days.size)} দিন)",
+                        "Verify & Edit (${days.size} days)"
+                    )
+                )
+            },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().height(340.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(days, key = { "verify_${it.isoDate}" }) { d ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.glassSurface)
+                                .border(1.dp, palette.glassBorder, RoundedCornerShape(10.dp))
+                                .clickable { editingDay = d }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    tr(
+                                        isBn,
+                                        "রমজান ${RamadanCalendarEngine.bnNum(d.ramadanDay)} • ${d.isoDate}",
+                                        "Day ${d.ramadanDay} • ${d.isoDate}"
+                                    ),
+                                    color = palette.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    tr(
+                                        isBn,
+                                        "সেহরি ${RamadanCalendarEngine.formatTime12h(d.sehri)} • ইফতার ${RamadanCalendarEngine.formatTime12h(d.iftar)}",
+                                        "Sehri ${RamadanCalendarEngine.formatTime12h(d.sehri)} • Iftar ${RamadanCalendarEngine.formatTime12h(d.iftar)}"
+                                    ),
+                                    color = palette.textSecondary,
+                                    fontSize = 11.sp,
+                                    style = TabularTextStyle
+                                )
+                            }
+                            Icon(Icons.Rounded.Edit, null, tint = palette.primary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showVerifyDialog = false }) {
+                    Text(tr(isBn, "নিশ্চিত ও বন্ধ করুন", "Confirm & Close"))
+                }
             }
         )
     }

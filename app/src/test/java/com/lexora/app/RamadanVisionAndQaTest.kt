@@ -45,4 +45,37 @@ class RamadanVisionAndQaTest {
         assertEquals("18:01", days[0].iftar)
         assertTrue(days[1].iftar == "18:02")
     }
+
+    @Test
+    fun parseRamadanText_handlesDualMonthRollover() {
+        val sample = """
+            Ramadan 2026 February
+            9   27   05:06   18:01
+            10  28   05:05   18:02
+            11   1   05:04   18:03
+            12   2   05:03   18:04
+        """.trimIndent()
+        val days = RamadanCalendarEngine.parseRamadanText(sample, LocalDate.of(2026, 2, 1))
+        assertEquals(4, days.size)
+        assertEquals("2026-02-27", days[0].isoDate)
+        assertEquals("2026-02-28", days[1].isoDate)
+        assertEquals("2026-03-01", days[2].isoDate)
+        assertEquals("2026-03-02", days[3].isoDate)
+        assertEquals("18:03", days[2].iftar)
+    }
+
+    @Test
+    fun parseRamadanText_handlesDecemberToJanuaryRollover() {
+        val sample = """
+            December 2026
+            1  30  05:10  17:20
+            2  31  05:10  17:21
+            3   1  05:11  17:22
+        """.trimIndent()
+        val days = RamadanCalendarEngine.parseRamadanText(sample, LocalDate.of(2026, 12, 1))
+        assertEquals(3, days.size)
+        assertEquals("2026-12-30", days[0].isoDate)
+        assertEquals("2026-12-31", days[1].isoDate)
+        assertEquals("2027-01-01", days[2].isoDate)
+    }
 }

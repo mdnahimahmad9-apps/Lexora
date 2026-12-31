@@ -160,6 +160,25 @@ object RamadanCalendarEngine {
     fun saveOrUpdateDay(context: Context, day: RamadanDay): Int =
         saveDays(context, listOf(day))
 
+    fun deleteDay(context: Context, isoDate: String): Int {
+        val remaining = loadDays(context).filterNot { it.isoDate == isoDate }
+        val arr = JSONArray()
+        remaining.forEach { d ->
+            arr.put(JSONObject().apply {
+                put("date", d.isoDate)
+                put("day", d.ramadanDay)
+                put("sehri", d.sehri)
+                put("iftar", d.iftar)
+            })
+        }
+        val appCtx = context.applicationContext
+        val enc = LexoraHardwareCrypto.encrypt(appCtx, arr.toString())
+        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(KEY_DAYS_ENC, enc).apply()
+        daysCache = remaining
+        return remaining.size
+    }
+
     fun importRamadanJson(context: Context, rawJson: String): Int {
         val days = GeminiRamadanVisionReader.parseRamadanJson(rawJson)
         if (days.isEmpty()) return 0
@@ -327,19 +346,81 @@ object RamadanCalendarEngine {
         val headerMonth = detectMonthInText(normalized, lower)
         val headerYear = Regex("\\b(20[2-3][0-9])\\b").find(normalized)?.groupValues?.get(1)?.toIntOrNull()
 
+        var activeMonth = headerMonth
+        var activeYear = headerYear ?: fallbackDate.year
+        if (headerYear == null && activeMonth != null && activeMonth < fallbackDate.monthValue - 1) {
+            activeYear += 1
+        }
+        var prevDayNum: Int? = null
+        var seqRamadanDay = 0
+
         val out = LinkedHashMap<String, RamadanDay>()
         normalized.lines().forEach { rawLine ->
             val line = rawLine.replace(',', ' ').replace('|', ' ').replace('\t', ' ').replace('،', ' ').replace(Regex("\\s+"), " ").trim()
             if (line.isBlank()) return@forEach
             val lineLower = line.lowercase(Locale.ENGLISH)
             val times = extractTimes(line, allowDotWithoutSuffix = true)
-            if (times.size < 2) return@forEach
+            if (times.size < 2) {
+                // Header-only line may introduce the next month (e.g. "March 2026" or "মার্চ ২০২৬").
+                val lineMonth = detectMonthInText(line, lineLower)
+                val lineYear = Regex("\\b(20[2-3][0-9])\\b").find(line)?.groupValues?.get(1)?.toIntOrNull()
+                if (lineMonth != null) {
+                    if (activeMonth != null && lineMonth < activeMonth!! && lineYear == null) {
+                        activeYear += 1
+                    } else if (lineYear != null) {
+                        activeYear = lineYear
+                    }
+                    activeMonth = lineMonth
+                    prevDayNum = null
+                }
+                return@forEach
+            }
             val sehri = normalizeMorningTime(times.first())
             val iftar = normalizeEveningTime(times.last())
-            val dateIso = extractDateIso(line, lineLower, headerMonth, headerYear, fallbackDate) ?: return@forEach
-            val existing = out[dateIso]
-            if (existing == null) {
-                out[dateIso] = RamadanDay(0, dateIso, sehri, iftar)
+
+            // First try explicit date on the line (ISO / English / Bangla month name).
+            val explicitIso = extractExplicitDateIso(line, lineLower, headerYear ?: activeYear, fallbackDate)
+            val dateIso = if (explicitIso != null) {
+                runCatching { LocalDate.parse(explicitIso) }.getOrNull()?.let { parsed ->
+                    activeMonth = parsed.monthValue
+                    activeYear = parsed.year
+                    prevDayNum = parsed.dayOfMonth
+                }
+                explicitIso
+            } else {
+                // Table/grid style row using rolling month/year with dual-month rollover detection.
+                val m = activeMonth ?: return@forEach
+                val firstTimePos = findFirstTimeIndex(line)
+                val head = if (firstTimePos > 0) line.substring(0, firstTimePos) else line
+                val nums = Regex("\\b\\d{1,2}\\b").findAll(head).mapNotNull { it.value.toIntOrNull() }.toList()
+                if (nums.isEmpty()) return@forEach
+                val monthLen = runCatching { YearMonth.of(activeYear, m).lengthOfMonth() }.getOrDefault(31)
+                val candidates = nums.filter { it in 1..31 }
+                if (candidates.isEmpty()) return@forEach
+                val rawDay = if (nums.size >= 2) candidates.last() else candidates.first()
+                var resolvedMonth = m
+                var resolvedYear = activeYear
+                val previous = prevDayNum
+                if (previous != null && rawDay < previous && rawDay <= 15 && previous >= 20) {
+                    resolvedMonth += 1
+                    if (resolvedMonth > 12) {
+                        resolvedMonth = 1
+                        resolvedYear += 1
+                    }
+                } else if (rawDay > monthLen) {
+                    return@forEach
+                }
+                val resolvedLen = runCatching { YearMonth.of(resolvedYear, resolvedMonth).lengthOfMonth() }.getOrDefault(31)
+                if (rawDay !in 1..resolvedLen) return@forEach
+                activeMonth = resolvedMonth
+                activeYear = resolvedYear
+                prevDayNum = rawDay
+                runCatching { LocalDate.of(resolvedYear, resolvedMonth, rawDay).toString() }.getOrNull() ?: return@forEach
+            }
+
+            if (!out.containsKey(dateIso)) {
+                seqRamadanDay = (seqRamadanDay + 1).coerceIn(1, 30)
+                out[dateIso] = RamadanDay(seqRamadanDay, dateIso, sehri, iftar)
             }
         }
         return normalizeNumbers(out.values.sortedBy { it.isoDate })
@@ -359,8 +440,8 @@ object RamadanCalendarEngine {
 
     private fun detectMonthInText(text: String, lower: String): Int? {
         engMonthsEn.forEachIndexed { idx, m ->
-            if (lower.contains(m)) return idx + 1
-            if (lower.contains(m.take(3))) return idx + 1
+            val shortM = m.take(3)
+            if (Regex("\\b(?:$m|$shortM)\\.?\\b").containsMatchIn(lower)) return idx + 1
         }
         engMonthsBn.forEachIndexed { idx, m ->
             if (text.contains(m)) return idx + 1
@@ -368,10 +449,9 @@ object RamadanCalendarEngine {
         return null
     }
 
-    private fun extractDateIso(
+    private fun extractExplicitDateIso(
         line: String,
-        lineLower: String,
-        headerMonth: Int?,
+        @Suppress("UNUSED_PARAMETER") lineLower: String,
         headerYear: Int?,
         fallbackDate: LocalDate
     ): String? {
@@ -416,19 +496,7 @@ object RamadanCalendarEngine {
                 }
             }
         }
-        // 4) Header month + leading day number in the row (grid/table style)
-        val month = headerMonth ?: return null
-        val firstTimePos = findFirstTimeIndex(line)
-        val head = if (firstTimePos > 0) line.substring(0, firstTimePos) else line
-        val nums = Regex("\\b\\d{1,2}\\b").findAll(head).mapNotNull { it.value.toIntOrNull() }.toList()
-        if (nums.isEmpty()) return null
-        val monthLen = runCatching { YearMonth.of(fallbackDate.year, month).lengthOfMonth() }.getOrDefault(31)
-        val candidates = nums.filter { it in 1..monthLen }
-        if (candidates.isEmpty()) return null
-        val day = if (nums.size >= 2) candidates.last() else candidates.first()
-        var y = headerYear ?: fallbackDate.year
-        if (headerYear == null && month < fallbackDate.monthValue - 1) y += 1
-        return runCatching { LocalDate.of(y, month, day).toString() }.getOrNull()
+        return null
     }
 
     private fun monthFromEnglish(name: String): Int? {
