@@ -433,11 +433,19 @@ object BookImporter {
         return if (bad > utf8.length / 200) String(bytes, Charsets.ISO_8859_1) else utf8
     }
 
+    private val htmlScriptStyleRegex = Regex("(?is)<(script|style|head)[^>]*>.*?</\\1>")
+    private val htmlBlockTagRegex = Regex("(?i)<(br|/p|/div|/h[1-6]|/li|/tr|/section|/article)[^>]*>")
+    private val htmlAnyTagRegex = Regex("(?s)<[^>]+>")
+    private val hexEntityRegex = Regex("&#x([0-9a-fA-F]+);")
+    private val decEntityRegex = Regex("&#(\\d{1,7});")
+    private val paragraphSplitRegex = Regex("\\n\\s*\\n")
+    private val sentenceSplitRegex = Regex("(?<=[।.!?;])\\s+")
+
     private fun htmlToText(html: String): String {
         var s = html
-        s = s.replace(Regex("(?is)<(script|style|head)[^>]*>.*?</\\1>"), " ")
-        s = s.replace(Regex("(?i)<(br|/p|/div|/h[1-6]|/li|/tr|/section|/article)[^>]*>"), "\n")
-        s = s.replace(Regex("(?s)<[^>]+>"), " ")
+        s = s.replace(htmlScriptStyleRegex, " ")
+        s = s.replace(htmlBlockTagRegex, "\n")
+        s = s.replace(htmlAnyTagRegex, " ")
         s = decodeEntities(s)
         return s
     }
@@ -454,11 +462,11 @@ object BookImporter {
             .replace("&mdash;", "—")
             .replace("&ndash;", "–")
             .replace("&hellip;", "…")
-        out = Regex("&#x([0-9a-fA-F]+);").replace(out) { m ->
+        out = hexEntityRegex.replace(out) { m ->
             val code = m.groupValues[1].toIntOrNull(16)
             if (code != null && code in 1..0x10FFFF) String(Character.toChars(code)) else m.value
         }
-        out = Regex("&#(\\d{1,7});").replace(out) { m ->
+        out = decEntityRegex.replace(out) { m ->
             val code = m.groupValues[1].toIntOrNull()
             if (code != null && code in 1..0x10FFFF) String(Character.toChars(code)) else m.value
         }
@@ -468,13 +476,13 @@ object BookImporter {
     /** Splits cleaned text into paragraph chunks of about [maxChars] characters. */
     fun chunkText(text: String, maxChars: Int = MAX_CHUNK): List<String> {
         if (text.isBlank()) return emptyList()
-        val paragraphs = text.split(Regex("\\n\\s*\\n")).map { it.trim() }.filter { it.isNotEmpty() }
+        val paragraphs = text.split(paragraphSplitRegex).map { it.trim() }.filter { it.isNotEmpty() }
         val units = ArrayList<String>()
         for (p in paragraphs) {
             if (p.length <= maxChars) {
                 units.add(p)
             } else {
-                val sentences = p.split(Regex("(?<=[।.!?;])\\s+")).filter { it.isNotBlank() }
+                val sentences = p.split(sentenceSplitRegex).filter { it.isNotBlank() }
                 val sb = StringBuilder()
                 for (sent in sentences) {
                     if (sb.length + sent.length + 1 > maxChars && sb.isNotEmpty()) {
