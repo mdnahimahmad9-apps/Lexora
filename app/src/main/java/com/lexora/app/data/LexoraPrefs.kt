@@ -79,6 +79,7 @@ data class VoiceSchedule(
     val allowVipBreakthrough: Boolean = false
 )
 
+@androidx.compose.runtime.Immutable
 data class FinanceTx(
     val time: Long,
     val provider: String,
