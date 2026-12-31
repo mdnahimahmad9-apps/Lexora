@@ -31,8 +31,8 @@ object GeminiCalendarVisionReader {
     private const val KEY_API_KEY_ENC = "gemini_api_key_enc"
     private const val KEY_MODEL_ID = "gemini_model_id"
 
-    const val DEFAULT_MODEL = "gemini-3.8-flash"
-    const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
+    const val DEFAULT_MODEL = "gemini-2.5-flash"
+    const val FALLBACK_MODEL = "gemini-2.5-flash-lite"
 
     data class ParsedCalendarDay(
         val engDay: Int,
@@ -133,7 +133,8 @@ object GeminiCalendarVisionReader {
 
     fun getModelId(context: Context): String {
         val sp = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return sp.getString(KEY_MODEL_ID, DEFAULT_MODEL)?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_MODEL
+        val saved = sp.getString(KEY_MODEL_ID, DEFAULT_MODEL)?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_MODEL
+        return if (saved == "gemini-3.8-flash" || saved == "gemini-3.5-flash-lite") DEFAULT_MODEL else saved
     }
 
     fun saveModelId(context: Context, modelId: String) {
