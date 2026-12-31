@@ -78,7 +78,7 @@ fun AppearanceTabScreen(
             .fillMaxSize()
             .statusBarsPadding()
             .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 10.dp, bottom = 22.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Header

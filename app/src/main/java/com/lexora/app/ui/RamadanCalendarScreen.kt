@@ -557,12 +557,12 @@ fun RamadanCalendarScreen(
                         OutlinedButton(onClick = { cameraLauncher.launch(null) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
                             Icon(Icons.Rounded.CameraAlt, null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(tr(isBn, "ছবি তুলুন", "Camera"), fontSize = 11.sp)
+                            Text(tr(isBn, "ছবি তুলুন", "Camera"), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(onClick = { galleryLauncher.launch("image/*") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
                             Icon(Icons.Rounded.PhotoLibrary, null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(tr(isBn, "গ্যালারি", "Gallery"), fontSize = 11.sp)
+                            Text(tr(isBn, "গ্যালারি", "Gallery"), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
 
@@ -614,12 +614,12 @@ fun RamadanCalendarScreen(
                         OutlinedButton(onClick = { importLauncher.launch(arrayOf("image/*", "application/pdf", "text/*", "application/json", "*/*")) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
                             Icon(Icons.Rounded.Upload, null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(tr(isBn, "ছবি/PDF/ফাইল", "Image/PDF/File"), fontSize = 11.sp)
+                            Text(tr(isBn, "ছবি/PDF/ফাইল", "Image/PDF/File"), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(onClick = { exportSampleLauncher.launch("Ramadan_Calendar.csv") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
                             Icon(Icons.Rounded.Download, null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(tr(isBn, "CSV নমুনা", "Sample CSV"), fontSize = 11.sp)
+                            Text(tr(isBn, "CSV নমুনা", "Sample CSV"), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -634,7 +634,7 @@ fun RamadanCalendarScreen(
                         ) {
                             Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(tr(isBn, "প্রম্পট কপি", "Copy Prompt"), fontSize = 11.sp)
+                            Text(tr(isBn, "প্রম্পট কপি", "Copy Prompt"), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = { showPasteJsonDialog = true },
@@ -643,7 +643,7 @@ fun RamadanCalendarScreen(
                         ) {
                             Icon(Icons.Rounded.DataObject, null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(tr(isBn, "JSON পেস্ট", "Paste JSON"), fontSize = 11.sp)
+                            Text(tr(isBn, "JSON পেস্ট", "Paste JSON"), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (dayCount > 0) {
@@ -878,8 +878,8 @@ private fun RamadanTimeTile(
             .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
             .padding(12.dp)
     ) {
-        Text(label, color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(4.dp))
-        Text(time, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, style = TabularTextStyle)
+        Text(time, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, style = TabularTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

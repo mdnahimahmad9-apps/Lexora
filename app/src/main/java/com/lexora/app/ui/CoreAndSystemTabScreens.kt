@@ -636,7 +636,10 @@ fun SystemSettingsTabScreen(
             val matches = searchableShortcuts.filter {
                 it.first.contains(searchQuery, true) || it.second.contains(searchQuery, true)
             }
-            items(matches.size) { idx ->
+            items(
+                count = matches.size,
+                key = { idx -> "${matches[idx].third.name}_${matches[idx].first}" }
+            ) { idx ->
                 val (title, _, page) = matches[idx]
                 OsNavRow(title, tr(isBn, "সরাসরি খুলতে ট্যাপ করুন", "Tap to open tool"), Icons.Rounded.AutoAwesome, palette) {
                     onOpenSubPage(page)
