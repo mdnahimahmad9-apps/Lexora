@@ -49,6 +49,8 @@ object TextNormalizer {
     private val emoji = Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0F}]")
     private val multiSpace = Regex("[\\s\\u00A0]+")
     private val strayJoiners = Regex("(?<!\\u09CD)[\\u200C\\u200D](?!\\u09CD)")
+    private val controlChars = Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]")
+    private val timePattern = Regex("\\b(\\d{1,2}):(\\d{2})\\b")
 
     fun nfcNormalize(text: String): String = nfc.normalize(text)
 
@@ -59,7 +61,7 @@ object TextNormalizer {
         s = s.replace("\u0640", "") // Arabic tatweel/kashida
         s = emoji.replace(s, " ")
         s = markdownChars.replace(s, " ")
-        s = s.replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]"), " ")
+        s = controlChars.replace(s, " ")
         val out = StringBuilder(s.length)
         var lastSpace = false
         for (c in s) {
@@ -131,7 +133,7 @@ object TextNormalizer {
             s = Regex("(?<![\\p{L}])" + Regex.escape(k) + "(?![\\p{L}])").replace(s, v)
         }
         // Time: 10:30 -> "10 30" (engines read the digits in the surrounding language)
-        s = Regex("\\b(\\d{1,2}):(\\d{2})\\b").replace(s) { m ->
+        s = timePattern.replace(s) { m ->
             val h = m.groupValues[1]
             val min = m.groupValues[2]
             if (min == "00") " $h " else "$h $min"
