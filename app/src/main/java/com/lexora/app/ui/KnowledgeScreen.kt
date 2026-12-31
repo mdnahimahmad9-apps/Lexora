@@ -454,7 +454,7 @@ fun KnowledgeScreen(
     selectedHitForReader?.let { hit ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { selectedHitForReader = null },
-            containerColor = palette.bgCard,
+            containerColor = palette.bgDeep,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
             title = {
