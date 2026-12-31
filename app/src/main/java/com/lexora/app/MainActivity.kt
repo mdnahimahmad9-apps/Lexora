@@ -155,12 +155,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         prefs = LexoraPrefs(applicationContext)
         isUnlockedState.value = !prefs.biometricLockEnabled
         previewTts = TextToSpeech(applicationContext, this)
-        StudioChimeEngine.warmupCache()
 
-        // Apex-Edge: lifecycle memory guard + background static-table mapping.
+        // Apex-Edge: lifecycle memory guard + background static-table & service warmup.
         com.lexora.app.device.MemoryGuard.install(applicationContext)
         com.lexora.app.ai.LiteRtLmRouter.enabled = prefs.tier2LlmEnabled
-        Thread {
+        Thread({
+            runCatching { StudioChimeEngine.warmupCache() }
+            runCatching { HealthWatchdogWorker.schedule(applicationContext) }
+            runCatching { LexoraWidgetProvider.refreshAll(applicationContext) }
             runCatching { com.lexora.app.books.Embedder.ensure(applicationContext) }
             // Tier-2 devices may also load the neural MiniLM index; Tier 1 never does.
             if (com.lexora.app.device.DeviceCapabilityManager.isTier2(applicationContext)) {
@@ -171,10 +173,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
                 runCatching { com.lexora.app.books.VectorIndex.rebuildIfNeeded(applicationContext) }
             }
-        }.start()
+        }, "LexoraStartupWarmup").apply { isDaemon = true }.start()
 
-        HealthWatchdogWorker.schedule(applicationContext)
-        LexoraWidgetProvider.refreshAll(applicationContext)
         ensureServicesBound()
         handleShortcutIntent(intent)
 
