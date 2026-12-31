@@ -797,6 +797,11 @@ fun OsBentoCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
+            .androidx.compose.animation.animateContentSize(
+                animationSpec = androidx.compose.animation.core.spring(
+                    stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                )
+            )
             .background(
                 Brush.verticalGradient(
                     listOf(

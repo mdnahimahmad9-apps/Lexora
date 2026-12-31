@@ -48,9 +48,11 @@
 -keep class com.googlecode.leptonica.** { *; }
 -keepclassmembers class com.googlecode.leptonica.** { *; }
 
-# Keep PdfBox-Android
+# Keep PdfBox-Android & MuPDF
 -keep class com.tom_roush.pdfbox.** { *; }
 -keepclassmembers class com.tom_roush.fontbox.** { *; }
+-keep class com.artifex.mupdf.** { *; }
+-keepclassmembers class com.artifex.mupdf.** { *; }
 
 # Keep SQLCipher 4.x Native & Reflection Classes
 -keep class net.zetetic.database.** { *; }
