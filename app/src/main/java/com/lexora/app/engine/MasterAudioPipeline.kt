@@ -385,10 +385,12 @@ object MasterAudioPipeline {
         val scriptLang = com.lexora.app.voice.TtsScriptRouter.detectPrimary(text)
         val engineTag = runCatching { tts?.defaultEngine }.getOrNull() ?: "sys"
         val locTag = effectiveLocaleTag.ifEmpty { scriptLang.bcp47 }
-        val bnMode = if (scriptLang.code == "bn") {
-            if (prefs.useSystemBanglaVoice) "sysbn" else "fembn"
-        } else "sys"
-        return "v3|$bnMode|$text|$engineTag|$locTag|${"%.2f".format(effectiveRate)}|${"%.2f".format(prefs.speechPitch)}"
+        val bnMode = when (scriptLang.code) {
+            "bn" -> if (prefs.useSystemBanglaVoice) "sysbn" else "fembn"
+            "ar" -> "ar_${prefs.arabicTtsTarget}"
+            else -> "sys"
+        }
+        return "v4|$bnMode|$text|$engineTag|$locTag|${"%.2f".format(effectiveRate)}|${"%.2f".format(prefs.speechPitch)}"
     }
 
     private fun synthesizeOrLoadRawWav(
@@ -419,7 +421,7 @@ object MasterAudioPipeline {
 
         if (tts == null) return null to true
         val (wavBytes, err) = synchronized(ttsSynthLock) {
-            ensureScriptLocale(tts, chunkText, prefs.useSystemBanglaVoice)
+            ensureScriptLocale(tts, chunkText, prefs.useSystemBanglaVoice, prefs.arabicTtsTarget)
             synthesizeWavBytes(tts, chunkText, context.cacheDir)
         }
         if (wavBytes != null && wavBytes.size > 64 && !stopRequested.get()) {
@@ -437,8 +439,13 @@ object MasterAudioPipeline {
         return null to err
     }
 
-    private fun ensureScriptLocale(tts: TextToSpeech, text: String, useSystemBanglaVoice: Boolean) {
-        com.lexora.app.voice.SystemTtsVoiceHelper.applyForText(tts, text, useSystemBanglaVoice)
+    private fun ensureScriptLocale(
+        tts: TextToSpeech,
+        text: String,
+        useSystemBanglaVoice: Boolean,
+        arabicTarget: String = "ar"
+    ) {
+        com.lexora.app.voice.SystemTtsVoiceHelper.applyForText(tts, text, useSystemBanglaVoice, arabicTarget)
     }
 
     private fun splitIntoPipelinedSentences(text: String): List<String> {

@@ -150,7 +150,8 @@ object SystemTtsVoiceHelper {
     fun applyForText(
         tts: TextToSpeech,
         text: String,
-        useSystemBanglaVoice: Boolean = false
+        useSystemBanglaVoice: Boolean = false,
+        arabicTarget: String = "ar"
     ) {
         val hasBangla = text.any { it in '\u0980'..'\u09FF' }
         val hasArabic = text.any {
@@ -163,9 +164,11 @@ object SystemTtsVoiceHelper {
             runCatching { tts.voices?.toList().orEmpty() }.getOrDefault(emptyList())
         }
 
-        // Non-Bangla languages (English, Arabic, etc.) always use whatever is set in System TTS.
-        if (!hasBangla) {
-            if (hasArabic) {
+        val routeToBangla = hasBangla || (hasArabic && arabicTarget == "bn")
+
+        // Non-Bangla languages (English, Arabic, etc.) always use their own target voice.
+        if (!routeToBangla) {
+            if (hasArabic && arabicTarget != "en") {
                 applySystemVoiceForLang(
                     tts = tts,
                     targetLang = "ar",

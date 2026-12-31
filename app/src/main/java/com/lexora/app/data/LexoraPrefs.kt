@@ -1018,6 +1018,16 @@ class LexoraPrefs(context: Context) {
         get() = sp.getBoolean("use_system_bangla_voice", false)
         set(v) = sp.edit().putBoolean("use_system_bangla_voice", v).apply()
 
+    /**
+     * Built-in Arabic TTS voice target:
+     * - "ar": Arabic / phone System TTS voice (default)
+     * - "en": English voice model
+     * - "bn": Bangla voice model
+     */
+    var arabicTtsTarget: String
+        get() = sp.getString("arabic_tts_target", "ar")?.lowercase() ?: "ar"
+        set(v) = sp.edit().putString("arabic_tts_target", v.lowercase()).apply()
+
     var appLogoStyle: AppLogoStyle
         get() = runCatching {
             AppLogoStyle.valueOf(sp.getString("app_logo_style", AppLogoStyle.PRISM_ORIGINAL.name) ?: AppLogoStyle.PRISM_ORIGINAL.name)

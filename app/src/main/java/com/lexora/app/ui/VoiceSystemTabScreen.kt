@@ -204,6 +204,49 @@ fun VoiceSystemTabScreen(
                     useSystemBanglaVoice = enabled
                     prefs.useSystemBanglaVoice = enabled
                 }
+
+                Spacer(Modifier.height(10.dp))
+                var arabicTarget by remember { mutableStateOf(prefs.arabicTtsTarget) }
+                Text(
+                    tr(isBn, "আরবি লেখা কোন ভয়েসে পড়বে?", "Arabic Text Voice Target"),
+                    color = palette.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    listOf(
+                        "ar" to tr(isBn, "আরবি / সিস্টেম", "Arabic / System"),
+                        "en" to tr(isBn, "ইংরেজি মডেল", "English Model"),
+                        "bn" to tr(isBn, "বাংলা মডেল", "Bangla Model")
+                    ).forEach { (key, label) ->
+                        val selected = arabicTarget == key
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) palette.primary else palette.glassSurface)
+                                .border(1.dp, if (selected) palette.primary else palette.glassBorder, RoundedCornerShape(12.dp))
+                                .clickable {
+                                    arabicTarget = key
+                                    prefs.arabicTtsTarget = key
+                                }
+                                .padding(vertical = 8.dp, horizontal = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                label,
+                                color = if (selected) palette.bgDeep else palette.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
         }
 
