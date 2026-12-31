@@ -51,6 +51,12 @@ object TextNormalizer {
     private val strayJoiners = Regex("(?<!\\u09CD)[\\u200C\\u200D](?!\\u09CD)")
     private val controlChars = Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]")
     private val timePattern = Regex("\\b(\\d{1,2}):(\\d{2})\\b")
+    private val englishAbbrevPatterns by lazy {
+        englishAbbreviations.map { (k, v) -> Regex("(?<![\\p{L}])" + Regex.escape(k)) to v }
+    }
+    private val arabicAbbrevPatterns by lazy {
+        arabicAbbreviations.map { (k, v) -> Regex("(?<![\\p{L}])" + Regex.escape(k) + "(?![\\p{L}])") to v }
+    }
 
     fun nfcNormalize(text: String): String = nfc.normalize(text)
 
@@ -125,12 +131,12 @@ object TextNormalizer {
     /** Expands abbreviations, times and currency so TTS reads them naturally. */
     fun expandForSpeech(text: String): String {
         var s = normalizeBanglaPronunciation(text)
-        for ((k, v) in englishAbbreviations) {
-            s = Regex("(?<![\\p{L}])" + Regex.escape(k)).replace(s, v)
+        for ((pattern, v) in englishAbbrevPatterns) {
+            s = pattern.replace(s, v)
         }
         for ((k, v) in banglaAbbreviations) s = s.replace(k, v)
-        for ((k, v) in arabicAbbreviations) {
-            s = Regex("(?<![\\p{L}])" + Regex.escape(k) + "(?![\\p{L}])").replace(s, v)
+        for ((pattern, v) in arabicAbbrevPatterns) {
+            s = pattern.replace(s, v)
         }
         // Time: 10:30 -> "10 30" (engines read the digits in the surrounding language)
         s = timePattern.replace(s) { m ->
