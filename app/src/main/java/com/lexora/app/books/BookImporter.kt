@@ -112,7 +112,7 @@ object BookImporter {
     // ---------- formats ----------
 
     private fun parsePdf(context: Context, pdfFile: File, baseName: String): Parsed {
-        val doc = Document.openDocument(pdfFile.absolutePath, "application/pdf")
+        val doc = Document.openDocument(pdfFile.absolutePath)
         var pdfRenderer: android.graphics.pdf.PdfRenderer? = null
         var pfd: android.os.ParcelFileDescriptor? = null
         try {
