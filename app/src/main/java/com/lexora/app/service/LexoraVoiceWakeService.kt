@@ -665,7 +665,7 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
                 context = applicationContext,
                 rawText = recognizedText,
                 requireWakeWord = false
-            )
+            ) ?: resolveBookFallbackPayload(recognizedText)
             if (resolvedPayload != null) {
                 _wakeTelemetry.update {
                     it.copy(lastHeard = recognizedText, lastReply = resolvedPayload.text)
@@ -780,6 +780,15 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
                                 }
                             }
 
+                            if (matchedPayload == null) {
+                                val firstQ = candidates.firstOrNull().orEmpty().trim()
+                                val bookRes = resolveBookFallbackPayload(firstQ)
+                                if (bookRes != null) {
+                                    matchedPayload = bookRes
+                                    matchedPhrase = firstQ
+                                }
+                            }
+
                             if (matchedPayload != null) {
                                 val finalPayload = matchedPayload
                                 _wakeTelemetry.update {
@@ -810,6 +819,19 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
                 releaseShortWakeLock()
             }
         }, 160L)
+    }
+
+    private fun resolveBookFallbackPayload(query: String): VoiceAnswerPayload? {
+        if (query.isBlank()) return null
+        return runCatching {
+            val store = com.lexora.app.books.BookStore.get(applicationContext)
+            if (store.listBooks().isEmpty()) return@runCatching null
+            val ans = kotlinx.coroutines.runBlocking {
+                com.lexora.app.books.BookReasoner.answer(applicationContext, query)
+            }
+            if (ans.hits.isEmpty()) null
+            else VoiceAnswerPayload(ans.text, ans.lang == "bn", VoiceSlot.APP_REPLAY)
+        }.getOrNull()
     }
 
     private fun speakInstantPayload(payload: VoiceAnswerPayload) {
