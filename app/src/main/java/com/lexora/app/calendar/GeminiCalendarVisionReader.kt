@@ -360,6 +360,33 @@ object GeminiCalendarVisionReader {
      * Strict pure-Kotlin JSON parser for Gemini calendar output (or pasted JSON from the Gemini app).
      * Never invents missing dates or alters printed Bangla/Hijri numbers.
      */
+    fun parseCalendarMonthsJson(rawText: String, sourceLabel: String = "gemini"): List<ParsedCalendarMonth> {
+        val cleaned = stripCodeFences(rawText).trim()
+        if (cleaned.isBlank()) return emptyList()
+        val out = ArrayList<ParsedCalendarMonth>()
+        if (cleaned.startsWith("[")) {
+            val arr = runCatching { JSONArray(cleaned) }.getOrNull()
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    parseCalendarJson(obj.toString(), sourceLabel)?.let { out.add(it) }
+                }
+                if (out.isNotEmpty()) return out
+            }
+        }
+        val rootObj = runCatching { JSONObject(cleaned) }.getOrNull()
+        val monthsArr = rootObj?.optJSONArray("months")
+        if (monthsArr != null) {
+            for (i in 0 until monthsArr.length()) {
+                val obj = monthsArr.optJSONObject(i) ?: continue
+                parseCalendarJson(obj.toString(), sourceLabel)?.let { out.add(it) }
+            }
+            if (out.isNotEmpty()) return out
+        }
+        parseCalendarJson(cleaned, sourceLabel)?.let { out.add(it) }
+        return out
+    }
+
     fun parseCalendarJson(rawText: String, sourceLabel: String = "gemini"): ParsedCalendarMonth? {
         val cleaned = stripCodeFences(rawText).trim()
         val jsonStr = extractOuterJsonObject(cleaned) ?: return null

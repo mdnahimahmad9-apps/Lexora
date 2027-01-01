@@ -176,8 +176,28 @@ fun ApexCalendarScreen(
                     val raw = runCatching {
                         context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     }.getOrNull().orEmpty()
-                    val parsedJson = GeminiCalendarVisionReader.parseCalendarJson(raw, sourceLabel = "json_file")
-                    if (parsedJson != null) return@withContext ScanOutcome.Parsed(parsedJson, "JSON")
+                    val parsedMonths = GeminiCalendarVisionReader.parseCalendarMonthsJson(raw, sourceLabel = "json_file")
+                    if (parsedMonths.size > 1) return@withContext ScanOutcome.ParsedBatch(parsedMonths, "JSON")
+                    if (parsedMonths.size == 1) return@withContext ScanOutcome.Parsed(parsedMonths[0], "JSON")
+                }
+
+                // 0) Multi-page PDF (e.g. 12-month calendar): render all pages and read each month
+                if (mime.contains("pdf")) {
+                    val pages = CalendarOcrUtils.renderPdfAllPages(context, uri, maxDim = 2048)
+                    if (pages.size > 1 && GeminiCalendarVisionReader.hasApiKey(context)) {
+                        val batch = ArrayList<GeminiCalendarVisionReader.ParsedCalendarMonth>(pages.size)
+                        for (bmp in pages) {
+                            val res = GeminiCalendarVisionReader.readCalendarBitmap(context, bmp)
+                            if (res is GeminiCalendarVisionReader.VisionResult.Success) {
+                                batch.add(res.month)
+                            }
+                            runCatching { bmp.recycle() }
+                        }
+                        if (batch.isNotEmpty()) {
+                            return@withContext ScanOutcome.ParsedBatch(batch, "Gemini PDF (${batch.size}/${pages.size}p)")
+                        }
+                    }
+                    pages.drop(1).forEach { runCatching { it.recycle() } }
                 }
 
                 // 1) Try raw upright bitmap with Gemini Vision first (keeps colors & tiny corner digits crisp!)
@@ -230,6 +250,24 @@ fun ApexCalendarScreen(
             isScanning = false
             when (outcome) {
                 is ScanOutcome.Parsed -> loadParsedMonth(outcome.month, outcome.tag)
+                is ScanOutcome.ParsedBatch -> {
+                    outcome.months.forEach { m ->
+                        ApexCalendarEngine.saveMonthDays(
+                            context,
+                            m.engYear,
+                            m.engMonth - 1,
+                            m.toDayInfos(),
+                            m.sourceLabel
+                        )
+                    }
+                    loadParsedMonth(outcome.months.first(), outcome.tag)
+                    val totalHolidays = outcome.months.sumOf { m -> m.days.count { it.isHoliday } }
+                    scanStatus = tr(
+                        isBn,
+                        "${outcome.months.size} মাসের ক্যালেন্ডার ও $totalHolidays টি ছুটি সেভ হয়েছে (${outcome.tag})।",
+                        "Saved ${outcome.months.size} months & $totalHolidays holidays (${outcome.tag})."
+                    )
+                }
                 is ScanOutcome.Fallback -> {
                     scanRows.clear()
                     scanRows.addAll(outcome.rows)
@@ -877,6 +915,7 @@ fun ApexCalendarScreen(
 
 private sealed class ScanOutcome {
     data class Parsed(val month: GeminiCalendarVisionReader.ParsedCalendarMonth, val tag: String) : ScanOutcome()
+    data class ParsedBatch(val months: List<GeminiCalendarVisionReader.ParsedCalendarMonth>, val tag: String) : ScanOutcome()
     data class Fallback(val rows: List<ScannedRow>, val warning: String?) : ScanOutcome()
 }
 

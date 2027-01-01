@@ -181,6 +181,33 @@ object CalendarOcrUtils {
             }
         }.getOrNull()
 
+    fun renderPdfAllPages(
+        context: Context,
+        uri: Uri,
+        maxDim: Int = MAX_OCR_DIM,
+        maxPages: Int = 24
+    ): List<Bitmap> = runCatching {
+        val resolver = context.applicationContext.contentResolver
+        val pfd = resolver.openFileDescriptor(uri, "r") ?: return@runCatching emptyList()
+        PdfRenderer(pfd).use { renderer ->
+            val count = renderer.pageCount.coerceAtMost(maxPages)
+            if (count <= 0) return@runCatching emptyList()
+            val out = ArrayList<Bitmap>(count)
+            for (i in 0 until count) {
+                renderer.openPage(i).use { page ->
+                    val scale = maxDim.toFloat() / maxOf(page.width, page.height).coerceAtLeast(1)
+                    val w = (page.width * scale).toInt().coerceAtLeast(1)
+                    val h = (page.height * scale).toInt().coerceAtLeast(1)
+                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(android.graphics.Color.WHITE)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    out.add(bmp)
+                }
+            }
+            out
+        }
+    }.getOrDefault(emptyList())
+
     private fun mimeOf(context: Context, uri: Uri): String =
         runCatching {
             context.applicationContext.contentResolver.getType(uri).orEmpty()
