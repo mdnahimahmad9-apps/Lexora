@@ -32,7 +32,7 @@ object GeminiCalendarVisionReader {
     private const val KEY_MODEL_ID = "gemini_model_id"
 
     const val DEFAULT_MODEL = "gemini-2.5-flash"
-    const val FALLBACK_MODEL = "gemini-2.5-flash-lite"
+    const val FALLBACK_MODEL = "gemini-2.0-flash"
 
     data class ParsedCalendarDay(
         val engDay: Int,
@@ -169,25 +169,25 @@ object GeminiCalendarVisionReader {
         }
         val base64Image = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
         val preferred = getModelId(context)
-        val modelsToTry = if (preferred == DEFAULT_MODEL) {
-            listOf(DEFAULT_MODEL, FALLBACK_MODEL)
-        } else {
-            listOf(preferred, DEFAULT_MODEL, FALLBACK_MODEL).distinct()
-        }
+        val initialModels = linkedSetOf(preferred, DEFAULT_MODEL, FALLBACK_MODEL)
+            .filter { it.isNotBlank() }
 
         var lastError = ""
-        for (model in modelsToTry) {
+        var sawNotFound = false
+        for (model in initialModels) {
             val (code, body) = postGenerateContent(apiKey, model, base64Image)
             if (code in 200..299) {
                 val text = extractResponseText(body)
                 val parsed = parseCalendarJson(text, sourceLabel = "gemini:$model")
                 if (parsed != null && parsed.days.isNotEmpty()) {
+                    if (model != preferred) saveModelId(context, model)
                     return@withContext VisionResult.Success(parsed, model)
                 }
                 lastError = "Invalid JSON from $model"
                 continue
             }
             lastError = "HTTP $code from $model"
+            if (code == 404) sawNotFound = true
             if (code == 400 || code == 401 || code == 403) {
                 val detail = extractApiErrorMessage(body)
                 return@withContext VisionResult.Error(
@@ -196,10 +196,99 @@ object GeminiCalendarVisionReader {
                 )
             }
         }
+
+        // Auto-discover available vision models for this API key if initial models failed (e.g. HTTP 404)
+        if (sawNotFound || lastError.isNotBlank()) {
+            val discovered = discoverAvailableVisionModels(apiKey)
+                .filter { it !in initialModels }
+            for (model in discovered) {
+                val (code, body) = postGenerateContent(apiKey, model, base64Image)
+                if (code in 200..299) {
+                    val text = extractResponseText(body)
+                    val parsed = parseCalendarJson(text, sourceLabel = "gemini:$model")
+                    if (parsed != null && parsed.days.isNotEmpty()) {
+                        saveModelId(context, model)
+                        return@withContext VisionResult.Success(parsed, model)
+                    }
+                    lastError = "Invalid JSON from $model"
+                    continue
+                }
+                lastError = "HTTP $code from $model"
+            }
+        }
+
         VisionResult.Error(
             "Gemini থেকে সঠিক ক্যালেন্ডার তথ্য পাওয়া যায়নি ($lastError)।",
             "Could not extract calendar from Gemini ($lastError)."
         )
+    }
+
+    /**
+     * Queries Google Gemini `models.list` for [apiKey] and returns vision-capable
+     * `generateContent` model IDs ordered from best to fallback.
+     */
+    fun discoverAvailableVisionModels(apiKey: String): List<String> {
+        if (apiKey.isBlank()) return emptyList()
+        return runCatching {
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) return emptyList()
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            rankDiscoveredModels(body)
+        }.getOrDefault(emptyList())
+    }
+
+    internal fun rankDiscoveredModels(modelsListJson: String): List<String> {
+        val root = runCatching { JSONObject(modelsListJson) }.getOrNull() ?: return emptyList()
+        val arr = root.optJSONArray("models") ?: return emptyList()
+        val candidates = ArrayList<String>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val rawName = obj.optString("name", "").trim()
+            val id = rawName.removePrefix("models/").trim()
+            if (id.isEmpty()) continue
+            val lower = id.lowercase(Locale.ROOT)
+            if (!lower.startsWith("gemini-")) continue
+            if (lower.contains("embedding") || lower.contains("imagen") ||
+                lower.contains("veo") || lower.contains("tts") ||
+                lower.contains("aqa") || lower.contains("robotics")
+            ) {
+                continue
+            }
+            val methods = obj.optJSONArray("supportedGenerationMethods") ?: continue
+            var supportsGenerate = false
+            for (m in 0 until methods.length()) {
+                if (methods.optString(m) == "generateContent") {
+                    supportsGenerate = true
+                    break
+                }
+            }
+            if (supportsGenerate) candidates.add(id)
+        }
+        return candidates.sortedByDescending { scoreVisionModel(it) }
+    }
+
+    private fun scoreVisionModel(modelId: String): Int {
+        val lower = modelId.lowercase(Locale.ROOT)
+        var score = 0
+        if (lower.contains("flash")) score += 1000
+        else if (lower.contains("pro")) score += 500
+        if (!lower.contains("lite")) score += 100
+        if (!lower.contains("exp") && !lower.contains("preview") && !lower.contains("thinking")) {
+            score += 50
+        }
+        val verMatch = Regex("gemini-(\\d+)(?:\\.(\\d+))?").find(lower)
+        if (verMatch != null) {
+            val major = verMatch.groupValues[1].toIntOrNull() ?: 0
+            val minor = verMatch.groupValues[2].toIntOrNull() ?: 0
+            score += major * 20 + minor * 2
+        }
+        return score
     }
 
     private fun postGenerateContent(apiKey: String, model: String, base64Jpeg: String): Pair<Int, String> {

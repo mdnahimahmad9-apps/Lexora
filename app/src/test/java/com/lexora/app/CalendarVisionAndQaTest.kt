@@ -144,4 +144,26 @@ class CalendarVisionAndQaTest {
         )
         assertTrue("Expected 28 in: $feb2026", feb2026.contains("28"))
     }
+
+    @Test
+    fun rankDiscoveredModels_prefersLatestStableFlashVisionModels() {
+        val sampleJson = """
+            {
+              "models": [
+                {"name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"]},
+                {"name": "models/gemini-2.0-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-2.5-pro", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-2.0-flash", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-2.5-flash-preview-tts", "supportedGenerationMethods": ["generateContent"]}
+              ]
+            }
+        """.trimIndent()
+
+        val ranked = GeminiCalendarVisionReader.rankDiscoveredModels(sampleJson)
+        assertEquals(
+            listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-2.5-pro"),
+            ranked
+        )
+    }
 }

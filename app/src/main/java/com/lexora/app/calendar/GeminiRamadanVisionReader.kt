@@ -84,10 +84,28 @@ Rules:
             }
             val parsed = parseRamadanJson(bodyOrErr)
             if (parsed.isNotEmpty()) {
+                if (model != preferred) GeminiCalendarVisionReader.saveModelId(context, model)
                 return VisionResult.Success(parsed, model)
             }
             lastErr = "Empty JSON days from $model"
         }
+
+        val discovered = GeminiCalendarVisionReader.discoverAvailableVisionModels(apiKey)
+            .filter { it !in models }
+        for (model in discovered) {
+            val (ok, bodyOrErr) = callGeminiGenerateContent(apiKey, model, prompt, base64)
+            if (!ok) {
+                lastErr = bodyOrErr
+                continue
+            }
+            val parsed = parseRamadanJson(bodyOrErr)
+            if (parsed.isNotEmpty()) {
+                GeminiCalendarVisionReader.saveModelId(context, model)
+                return VisionResult.Success(parsed, model)
+            }
+            lastErr = "Empty JSON days from $model"
+        }
+
         return VisionResult.Error(
             "Gemini থেকে রমজান সময়সূচি পড়া যায়নি ($lastErr)",
             "Could not parse Ramadan schedule from Gemini ($lastErr)"
