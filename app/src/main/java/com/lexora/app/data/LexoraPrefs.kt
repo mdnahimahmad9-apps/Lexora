@@ -1218,6 +1218,10 @@ class LexoraPrefs(context: Context) {
         get() = sp.getBoolean("mute_screen_on", false)
         set(v) = sp.edit().putBoolean("mute_screen_on", v).apply()
 
+    var bookAnswerToNotificationEnabled: Boolean
+        get() = sp.getBoolean("book_answer_to_notif", false)
+        set(v) = sp.edit().putBoolean("book_answer_to_notif", v).apply()
+
     var screenOnGraceDelayMs: Long
         get() = sp.getLong("screen_grace_ms", 0L)
         set(v) = sp.edit().putLong("screen_grace_ms", v).apply()

@@ -829,8 +829,21 @@ class LexoraVoiceWakeService : Service(), TextToSpeech.OnInitListener, SensorEve
             val ans = kotlinx.coroutines.runBlocking {
                 com.lexora.app.books.BookReasoner.answer(applicationContext, query)
             }
-            if (ans.hits.isEmpty()) null
-            else VoiceAnswerPayload(ans.text, ans.lang == "bn", VoiceSlot.APP_REPLAY)
+            if (ans.hits.isEmpty()) return@runCatching null
+            val isBn = ans.lang == "bn"
+            prefs.lastSpokenText = ans.text
+            prefs.lastSpokenBangla = isBn
+            val finalSpeech = if (prefs.bookAnswerToNotificationEnabled) {
+                val posted = com.lexora.app.books.BookNotificationHelper.postBookAnswer(applicationContext, query, ans)
+                if (posted) {
+                    "${ans.text}. ${com.lexora.app.books.BookNotificationHelper.spokenConfirmation(isBn)}"
+                } else {
+                    ans.text
+                }
+            } else {
+                ans.text
+            }
+            VoiceAnswerPayload(finalSpeech, isBn, VoiceSlot.APP_REPLAY)
         }.getOrNull()
     }
 

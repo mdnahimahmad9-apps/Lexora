@@ -140,7 +140,19 @@ fun KnowledgeScreen(
                 else -> null
             }
             if (res != null && res.hits.isNotEmpty()) {
-                SmartMultilingualVoiceEngine.speak(context, tts, res.text, prefs, SpeakPriority.URGENT)
+                prefs.lastSpokenText = res.text
+                prefs.lastSpokenBangla = (res.lang == "bn")
+                val spokenText = if (prefs.bookAnswerToNotificationEnabled) {
+                    val posted = com.lexora.app.books.BookNotificationHelper.postBookAnswer(context, question, res)
+                    if (posted) {
+                        "${res.text}. ${com.lexora.app.books.BookNotificationHelper.spokenConfirmation(res.lang == "bn")}"
+                    } else {
+                        res.text
+                    }
+                } else {
+                    res.text
+                }
+                SmartMultilingualVoiceEngine.speak(context, tts, spokenText, prefs, SpeakPriority.URGENT)
             }
         }
     }
@@ -236,6 +248,17 @@ fun KnowledgeScreen(
             color = palette.textSecondary,
             fontSize = 11.sp
         )
+        var bookToNotif by remember { mutableStateOf(prefs.bookAnswerToNotificationEnabled) }
+        Spacer(Modifier.height(8.dp))
+        OsToggleRow(
+            tr(isBn, "নোটিফিকেশন বারে উত্তর পাঠান (৫ মিনিট)", "Send Answer to Notification Bar (5 min)"),
+            tr(isBn, "অন থাকলে প্রশ্ন, বইয়ের নাম, পৃষ্ঠা ও সম্পূর্ণ উত্তর নোটিফিকেশনে যাবে", "When ON, sends question, book name, page & full answer to notification bar"),
+            bookToNotif,
+            palette
+        ) {
+            bookToNotif = it
+            prefs.bookAnswerToNotificationEnabled = it
+        }
         if (tier2) {
             Row(
                 modifier = Modifier
